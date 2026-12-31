@@ -202,4 +202,4 @@ All code in **MeoTool** was **written from scratch**. However, a large amount of
 - **[Regaliant (Demon's Souls PC)](https://github.com/SulphurS16/Regaliant)** by *SulphurS16*
 
 ### Testing
-- **Nava** — extensive testing, bug reports, and verification across the Soulsborne lineup.
+- **obladaun** — extensive testing, bug reports, and verification across the Soulsborne lineup.
