@@ -161,7 +161,7 @@
 - **Debug Visualizers**: `Show Hitboxes`, `Show Ragdoll / Capsules`, `Show Collision / Killplanes`, and `Show Geometry` *(hitbox debug is not available in Bloodborne and Demon's Souls)*.
 
 <p align="center">
-  <img src="docs/media/debug-ds2-hitboxes.jpg" alt="Dark Souls II — Attack Hitbox Visualization" width="49.5%" />
+  <img src="docs/media/debug-ds3-hitboxes.jpg" alt="Dark Souls III — Projectile Hitbox Visualization" width="49.5%" />
   <img src="docs/media/debug-sekiro-hitboxes.jpg" alt="Sekiro — Weapon Hitbox Visualization" width="49.5%" />
 </p>
 
