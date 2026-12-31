@@ -10,8 +10,6 @@
 
 </div>
 
----
-
 ## Overview
 
 **MeoTool** is a single standalone tool designed for **content creators, video editors, virtual photographers, and Soulsborne researchers**. Instead of juggling different cheat tables, scripts, and per-game camera tools, MeoTool provides one consistent interface, unified hotkeys, and a complete cinematic & gameplay toolkit across the entire FromSoftware / Soulsborne lineup.
@@ -24,8 +22,6 @@
 <img src="docs/media/interface.png" alt="MeoTool Interface" width="440" />
 
 </div>
-
----
 
 ## Supported Soulsborne Games & PC Ports
 
@@ -119,8 +115,6 @@
 
 <sub><em>\* Visuals, clean capture, and world layer toggles are supported; hitbox debug overlay is not available in Bloodborne and Demon's Souls.</em></sub>
 
----
-
 ## Showcase
 
 <p align="center">
@@ -131,8 +125,6 @@
   <img src="docs/media/showcase-demons-souls.jpg" alt="Demon's Souls Remake — Free Cam Capture" width="49.5%" />
   <img src="docs/media/showcase-bloodborne.jpg" alt="Bloodborne PC — Freeze Target & Blur Removal" width="49.5%" />
 </p>
-
----
 
 ## Core Features
 
@@ -173,8 +165,6 @@
   <img src="docs/media/debug-sekiro-hitboxes.jpg" alt="Sekiro — Weapon Hitbox Visualization" width="49.5%" />
 </p>
 
----
-
 ## Mod & PC Port Compatibility
 
 ### Lighting Engine & Graphics Presets
@@ -197,8 +187,6 @@
 
 </details>
 
----
-
 ## Quick Start
 
 1. Download the latest `MeoTool.exe` from **Releases** (no installation required — single portable executable).
@@ -208,8 +196,6 @@
 
 > [!IMPORTANT]
 > Always use **MeoTool** in **Offline Mode** (especially in Elden Ring, Nightreign, and Dark Souls titles with anti-cheat). MeoTool is strictly for single-player photography, video production, and offline testing.
-
----
 
 ## Credits & Acknowledgments
 
