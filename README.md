@@ -25,21 +25,21 @@
 
 ## Supported Soulsborne Games & PC Ports
 
-<table>
+<table width="100%">
   <thead>
     <tr>
-      <th align="left">Game</th>
-      <th align="left">Platform / Port</th>
-      <th align="center" width="11%">Free Cam &amp; Dolly</th>
-      <th align="center" width="11%">Freeze &amp; Speed</th>
-      <th align="center" width="11%">Visuals &amp; Debug</th>
-      <th align="center" width="11%">Enemy Control</th>
-      <th align="center" width="11%">Boss Respawn</th>
+      <th align="left" width="22%">Game</th>
+      <th align="left" width="13%">Platform</th>
+      <th align="center" width="13%">Free Cam</th>
+      <th align="center" width="13%">Freeze &amp; Speed</th>
+      <th align="center" width="13%">Visuals &amp; Debug</th>
+      <th align="center" width="13%">Enemy Control</th>
+      <th align="center" width="13%">Boss Respawn</th>
     </tr>
   </thead>
   <tbody>
     <tr>
-      <td><strong>Elden Ring</strong> (+ Shadow of the Erdtree)</td>
+      <td><strong>Elden Ring</strong></td>
       <td>Steam</td>
       <td align="center">✓</td>
       <td align="center">✓</td>
@@ -48,7 +48,7 @@
       <td align="center">✓</td>
     </tr>
     <tr>
-      <td><strong>Elden Ring: Nightreign</strong></td>
+      <td><strong>ER: Nightreign</strong></td>
       <td>Steam</td>
       <td align="center">✓</td>
       <td align="center">✓</td>
@@ -57,7 +57,7 @@
       <td align="center">—</td>
     </tr>
     <tr>
-      <td><strong>Sekiro: Shadows Die Twice</strong></td>
+      <td><strong>Sekiro</strong></td>
       <td>Steam</td>
       <td align="center">✓</td>
       <td align="center">✓</td>
@@ -75,7 +75,7 @@
       <td align="center">✓</td>
     </tr>
     <tr>
-      <td><strong>Dark Souls II: Scholar of the First Sin</strong></td>
+      <td><strong>Dark Souls II: SotFS</strong></td>
       <td>Steam</td>
       <td align="center">✓</td>
       <td align="center">✓</td>
@@ -84,7 +84,7 @@
       <td align="center">✓</td>
     </tr>
     <tr>
-      <td><strong>Dark Souls: Remastered</strong></td>
+      <td><strong>DS: Remastered</strong></td>
       <td>Steam</td>
       <td align="center">✓</td>
       <td align="center">✓</td>
@@ -94,7 +94,7 @@
     </tr>
     <tr>
       <td><strong>Bloodborne</strong></td>
-      <td><a href="https://github.com/Supermedo/bloodborne_pc">Supermedo/bloodborne_pc</a></td>
+      <td><a href="https://github.com/Supermedo/bloodborne_pc">Supermedo</a></td>
       <td align="center">✓</td>
       <td align="center">✓</td>
       <td align="center">✓*</td>
@@ -102,8 +102,8 @@
       <td align="center">✓</td>
     </tr>
     <tr>
-      <td><strong>Demon's Souls Remake</strong></td>
-      <td><a href="https://github.com/SulphurS16/Regaliant">SulphurS16/Regaliant</a></td>
+      <td><strong>Demon's Souls</strong></td>
+      <td><a href="https://github.com/SulphurS16/Regaliant">Regaliant</a></td>
       <td align="center">✓</td>
       <td align="center">✓</td>
       <td align="center">✓*</td>
