@@ -1,4 +1,4 @@
-﻿<Window x:Class="FromCam.MainWindow"
+<Window x:Class="FromCam.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="MeoTool"
@@ -23,7 +23,7 @@
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                         <Image Source="Assets/soulcam.png" Width="20" Height="20" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,7,0" />
                         <TextBlock Text="MeoTool" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
-                        <TextBlock x:Name="VersionText" Text="v1.0.0" FontSize="10.5" Foreground="{StaticResource MutedBrush}" Margin="6,2,0,0" VerticalAlignment="Center" />
+                        <TextBlock x:Name="VersionText" Text="v1.0.1" FontSize="10.5" Foreground="{StaticResource MutedBrush}" Margin="6,2,0,0" VerticalAlignment="Center" />
                         <Button x:Name="UpdateBannerBtn" Padding="7,2" Margin="8,0,0,0" FontSize="10" Visibility="Collapsed"
                                 Foreground="{DynamicResource AccentBrush}" BorderBrush="{DynamicResource AccentBrush}"
                                 Click="UpdateBannerBtn_Click" />
@@ -529,7 +529,7 @@
                             <ColumnDefinition Width="10" />
                             <ColumnDefinition Width="52" />
                             <ColumnDefinition Width="6" />
-                            <ColumnDefinition Width="52" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="30" />
@@ -569,7 +569,7 @@
                                 <ColumnDefinition Width="6" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="6" />
-                                <ColumnDefinition Width="68" />
+                                <ColumnDefinition Width="Auto" MinWidth="68" />
                             </Grid.ColumnDefinitions>
                             <TextBox x:Name="TargetLoopActBox" Grid.Column="0" Height="26" Style="{StaticResource NumericBoxStyle}" Tag="LoopAct" KeyDown="TargetLoopActBox_KeyDown" />
                             <Button x:Name="TargetLoopActBtn" Grid.Column="2" Content="Loop Act" Height="26" Padding="8,0" FontSize="11.5" Click="TargetLoopAct_Click" />

@@ -450,8 +450,9 @@ public sealed class TargetEngine
         if (target == 0)
             return new TargetTelemetry { PoiseLabel = spec.PoiseLabel };
 
-        int hp = ReadIntChain(target, spec.HpOffsets);
-        int maxHp = ReadIntChain(target, spec.MaxHpOffsets);
+        nint hpTarget = ResolveHpTarget(target);
+        int hp = ReadIntChain(hpTarget, spec.HpOffsets);
+        int maxHp = ReadIntChain(hpTarget, spec.MaxHpOffsets);
 
         float poise = spec.PoiseIsInt ? ReadIntChain(target, spec.PoiseOffsets) : ReadFloatChain(target, spec.PoiseOffsets);
         float maxPoise = spec.PoiseIsInt ? ReadIntChain(target, spec.MaxPoiseOffsets) : ReadFloatChain(target, spec.MaxPoiseOffsets);
@@ -571,7 +572,8 @@ public sealed class TargetEngine
     {
         nint target = GetTargetPtr();
         if (target == 0 || _profile.Target == null) return;
-        int maxHp = ReadIntChain(target, _profile.Target.MaxHpOffsets);
+        nint hpTarget = ResolveHpTarget(target);
+        int maxHp = ReadIntChain(hpTarget, _profile.Target.MaxHpOffsets);
         if (maxHp <= 0) return;
         int hp = Math.Max(1, (int)Math.Round(maxHp * pct));
         SetHp(hp);
@@ -590,7 +592,8 @@ public sealed class TargetEngine
         if (enable)
         {
             nint target = GetTargetPtr();
-            _frozenHp = target != 0 && _profile.Target != null ? ReadIntChain(target, _profile.Target.HpOffsets) : -1;
+            nint hpTarget = target != 0 ? ResolveHpTarget(target) : 0;
+            _frozenHp = hpTarget != 0 && _profile.Target != null ? ReadIntChain(hpTarget, _profile.Target.HpOffsets) : -1;
         }
         else
         {
@@ -1498,10 +1501,45 @@ public sealed class TargetEngine
         if (aiThink != 0) _memory.Write(aiThink + spec.ForceActOffset, (byte)0);
     }
 
+    private nint ResolveHpTarget(nint target)
+    {
+        if (target < 0x10000 || _profile.Id != GameProfile.DarkSouls3.Id) return target;
+        // DS3 multi-entity bosses (e.g. Slave Knight Gael P1 c6201 -> c6200, Deacons, Abyss Watchers)
+        // forward damage to a master boss ChrIns handle at [ChrIns+0x1F90]->[+0x98] (SprjEnemyDamageModule)+0x140.
+        nint dmgMod = _memory.FollowFromPointer(target, [0x1F90, 0x98], true);
+        if (dmgMod < 0x10000) return target;
+
+        if (_addresses.WorldChrMan != 0)
+        {
+            nint player = _memory.FollowPointer(_addresses.WorldChrMan, _profile.PlayerInsOffset, true);
+            if (player >= 0x10000)
+            {
+                nint playerDmgMod = _memory.FollowFromPointer(player, [0x1F90, 0x98], true);
+                if (playerDmgMod >= 0x10000 && _memory.Read<nint>(dmgMod) == _memory.Read<nint>(playerDmgMod))
+                    return target;
+            }
+        }
+
+        uint refHandle = _memory.Read<uint>(dmgMod + 0x140);
+        if ((refHandle & 0xF0000000u) != 0x10000000u) return target;
+        uint ownHandle = _memory.Read<uint>(target + 0x08);
+        if (refHandle == ownHandle) return target;
+
+        nint referred = ResolveDs3ChrHandle(refHandle);
+        if (referred < 0x10000 || referred == target) return target;
+        if (_memory.Read<uint>(referred + 0x08) != refHandle) return target;
+
+        var spec = _profile.Target;
+        if (spec == null || spec.MaxHpOffsets.Length == 0) return target;
+        int maxHp = ReadIntChain(referred, spec.MaxHpOffsets);
+        return maxHp > 0 && maxHp < 10_000_000 ? referred : target;
+    }
+
     private void WriteHp(nint target, int hp)
     {
         if (_profile.Target == null || _profile.Target.HpOffsets.Length == 0) return;
-        nint addr = _memory.FollowFromPointer(target, _profile.Target.HpOffsets, false);
+        nint hpTarget = ResolveHpTarget(target);
+        nint addr = _memory.FollowFromPointer(hpTarget, _profile.Target.HpOffsets, false);
         if (addr != 0) _memory.Write(addr, hp);
     }
 

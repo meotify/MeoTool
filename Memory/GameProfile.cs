@@ -51,6 +51,10 @@ public sealed class ResolvedAddresses
     public nint SetActionRequested { get; set; }
     public nint CSFlipperImp { get; set; }
     public nint DirectGameSpeed { get; set; }
+    public nint Ds3ChrSpeedMul { get; set; }
+    public nint Ds3BulletUpdate { get; set; }
+    public nint Ds3BulletSpawn { get; set; }
+    public nint Ds3SfxImp { get; set; }
     public nint NoLogo { get; set; }
     public nint UpdateCoords { get; set; }
     public nint InAirTimer { get; set; }
@@ -192,6 +196,10 @@ public sealed class GameProfile
     public AobPattern? SetActionRequestedPattern { get; init; }
     public AobPattern? CSFlipperImpPattern { get; init; }
     public AobPattern? DirectGameSpeedPattern { get; init; }
+    public AobPattern? Ds3ChrSpeedMulPattern { get; init; }
+    public AobPattern? Ds3BulletUpdatePattern { get; init; }
+    public AobPattern? Ds3BulletSpawnPattern { get; init; }
+    public AobPattern? Ds3SfxImpPattern { get; init; }
     public AobPattern? NoLogoPattern { get; init; }
     public required AobPattern UpdateCoordsPattern { get; init; }
     public required int UpdateCoordsPatchLength { get; init; }
@@ -1608,6 +1616,54 @@ public sealed class GameProfile
             [0xF3, 0x0F, 0x10, 0x8B, 0x54, 0x0A, 0x00, 0x00, 0x48, 0x8B, 0x4B, 0x10, 0x0F, 0x2F, 0xF1, 0x76],
             "xxxxxxxxxxxxxxxx",
             -4, AddressingMode.Absolute),
+
+        // SprjChrBehaviorModule speed multiply (0x9A3DCD): mulss xmm0, [rbx+0x960] (8 bytes) -> xorps xmm0, xmm0; 5x nop
+        // Guarantees 0.0 speed on Freeze World even if an enemy/boss transition resets [rbx+0x960] to 1.0f for 1-2 frames.
+        Ds3ChrSpeedMulPattern = new(
+            [
+                0xF3, 0x0F, 0x10, 0x83, 0x58, 0x0A, 0x00, 0x00,
+                0, 0, 0, 0, 0, 0, 0, 0,
+                0xF3, 0x0F, 0x59, 0xD0, 0x80, 0xBB, 0x61, 0x0A, 0x00, 0x00, 0x00
+            ],
+            "xxxxxxxx????????xxxxxxxxxxx",
+            8, AddressingMode.Absolute),
+
+        // SprjBulletIns::Update (0x97AE49): movaps xmm7, xmm1 (3 bytes: 0F 28 F9) -> xorps xmm7, xmm7 (0F 57 FF)
+        // Zeroes bullet dt for movement, lifetime, timers, and state transitions while keeping active bullets & hitboxes alive!
+        Ds3BulletUpdatePattern = new(
+            [
+                0, 0, 0,
+                0x48, 0x8B, 0xF9,
+                0xF3, 0x0F, 0x10, 0x81, 0x64, 0x0B, 0x00, 0x00,
+                0x0F, 0x57, 0xF6,
+                0x0F, 0x2F, 0xF0,
+                0x72, 0x09
+            ],
+            "???xxxxxxxxxxxxxxxxxxx",
+            0, AddressingMode.Absolute),
+
+        // SprjBulletManagerImp::AllocBullet (0x983FF0): push rbx; sub rsp, 0x30 (40 53 48 83 EC 30) -> xor eax, eax; ret; 3x nop
+        // Prevents TAE events stuck on a bullet-spawn frame during Freeze World from queueing up to 128 stacked bullets on unfreeze!
+        Ds3BulletSpawnPattern = new(
+            [
+                0, 0, 0, 0, 0, 0,
+                0x48, 0xC7, 0x44, 0x24, 0x20, 0xFE, 0xFF, 0xFF, 0xFF,
+                0x48, 0x8B, 0xD9, 0x48, 0x8B, 0x51, 0x10, 0x48, 0x85, 0xD2,
+                0x74, 0x0D, 0x48, 0x8B, 0x82, 0xD8, 0x0C, 0x00, 0x00
+            ],
+            "??????xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            0, AddressingMode.Absolute),
+
+        // SprjSfxImp (+0x58 -> GXFfxSceneCtrl, +0x5D0 = m_fSfxTimeScale)
+        Ds3SfxImpPattern = new(
+            [
+                0x48, 0x8B, 0x0D, 0, 0, 0, 0,
+                0x0F, 0xB6, 0x15, 0, 0, 0, 0,
+                0xE8, 0, 0, 0, 0,
+                0x80, 0x3D, 0, 0, 0, 0, 0x00
+            ],
+            "xxx????xxx????x????xx????x",
+            0, AddressingMode.Relative, 3, 7),
 
         // Per-frame CPostEffect::SetMotionBlurEnable(dl): `setne dl` (0F 95 C2) -> `xor edx, edx; nop` (31 D2 90)
         Ds3MotionBlurPatchPattern = new(

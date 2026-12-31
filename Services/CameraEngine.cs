@@ -144,6 +144,65 @@ public sealed class CameraEngine : IDisposable
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool GetClientRect(IntPtr hWnd, out WinRect lpRect);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool ClientToScreen(IntPtr hWnd, ref WinPoint lpPoint);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool ClipCursor(ref WinRect lpRect);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool ClipCursor(IntPtr lpRect);
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct WinRect { public int Left, Top, Right, Bottom; }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct WinPoint { public int X, Y; }
+
+    private bool _ds3CursorClipped;
+
+    private void ReleaseDs3CursorClip()
+    {
+        if (!_ds3CursorClipped) return;
+        _ds3CursorClipped = false;
+        ClipCursor(IntPtr.Zero);
+    }
+
+    private void UpdateDs3CursorClip()
+    {
+        if (!_memory.IsAttached || _profile.Id != GameProfile.DarkSouls3.Id || !IsFreezeWorldEnabled)
+        {
+            ReleaseDs3CursorClip();
+            return;
+        }
+        IntPtr fg = GetForegroundWindow();
+        if (fg == IntPtr.Zero)
+        {
+            ReleaseDs3CursorClip();
+            return;
+        }
+        GetWindowThreadProcessId(fg, out uint fgPid);
+        if (fgPid != (uint)_memory.ProcessId)
+        {
+            ReleaseDs3CursorClip();
+            return;
+        }
+        if (GetClientRect(fg, out var cr) && cr.Right > cr.Left && cr.Bottom > cr.Top)
+        {
+            var tl = new WinPoint { X = cr.Left, Y = cr.Top };
+            var br = new WinPoint { X = cr.Right, Y = cr.Bottom };
+            if (ClientToScreen(fg, ref tl) && ClientToScreen(fg, ref br))
+            {
+                var screenRect = new WinRect { Left = tl.X, Top = tl.Y, Right = br.X, Bottom = br.Y };
+                ClipCursor(ref screenRect);
+                _ds3CursorClipped = true;
+            }
+        }
+    }
     public bool IsGamepadConnected => _input.IsGamepadConnected;
     public GameProfile ActiveProfile => _profile;
     public bool SupportsWarpAnywhere => _profile.CanFastTravelPattern != null;
@@ -429,6 +488,7 @@ public sealed class CameraEngine : IDisposable
         StopDs2Overlay();
         StopBbOverlay();
         _dsrDrawCave = 0;
+        ReleaseDs3CursorClip();
         _dsrDrawHookInstalled = false;
         _dsrNoHitVtSlot = 0;
         _dsrNoHitOrigFn = 0;
@@ -605,6 +665,10 @@ public sealed class CameraEngine : IDisposable
             SetActionRequested = FindOpt(_profile.SetActionRequestedPattern),
             CSFlipperImp = FindOpt(_profile.CSFlipperImpPattern),
             DirectGameSpeed = FindOpt(_profile.DirectGameSpeedPattern),
+            Ds3ChrSpeedMul = FindOpt(_profile.Ds3ChrSpeedMulPattern),
+            Ds3BulletUpdate = FindOpt(_profile.Ds3BulletUpdatePattern),
+            Ds3BulletSpawn = FindOpt(_profile.Ds3BulletSpawnPattern),
+            Ds3SfxImp = FindOpt(_profile.Ds3SfxImpPattern),
             NoLogo = FindOpt(_profile.NoLogoPattern),
             UpdateCoords = _memory.FindPattern(dump, _profile.UpdateCoordsPattern),
             InAirTimer = _profile.IsDs2Engine ? 0 : _memory.FindPattern(dump, _profile.InAirTimerPattern),
@@ -876,6 +940,28 @@ public sealed class CameraEngine : IDisposable
                 _memory.WriteBytes(addr, fallback, protect: true);
                 _origBbWorldStepDtHook = fallback;
             }
+        }
+        if (_addresses.Ds3ChrSpeedMul != 0)
+        {
+            var cur = _memory.ReadBytes(_addresses.Ds3ChrSpeedMul, 1);
+            if (cur.Length == 1 && cur[0] == 0x0F)
+            {
+                _memory.WriteBytes(_addresses.Ds3ChrSpeedMul, [0xF3, 0x0F, 0x59, 0x83, 0x60, 0x09, 0x00, 0x00], protect: true);
+                if (_profile.Id == GameProfile.DarkSouls3.Id && _addresses.ChrDbgFlags != 0)
+                    _memory.WriteBytes(_addresses.ChrDbgFlags + 0x0B, [0, 0, 0]);
+            }
+        }
+        if (_addresses.Ds3BulletUpdate != 0)
+        {
+            var cur = _memory.ReadBytes(_addresses.Ds3BulletUpdate, 3);
+            if (cur.Length == 3 && cur[1] == 0x57)
+                _memory.WriteBytes(_addresses.Ds3BulletUpdate, [0x0F, 0x28, 0xF9], protect: true);
+        }
+        if (_addresses.Ds3BulletSpawn != 0)
+        {
+            var cur = _memory.ReadBytes(_addresses.Ds3BulletSpawn, 3);
+            if (cur.Length == 3 && cur[0] == 0x31 && cur[2] == 0xC3)
+                _memory.WriteBytes(_addresses.Ds3BulletSpawn, [0x40, 0x53, 0x48, 0x83, 0xEC, 0x30], protect: true);
         }
         if (_addresses.CamAutoRotateAddrs.Length > 0 && _origCamAutoRotate == null)
         {
@@ -1328,6 +1414,7 @@ public sealed class CameraEngine : IDisposable
         {
             IsFreezeWorldEnabled = enable;
             UpdateDirectGameSpeed();
+            if (!enable) ReleaseDs3CursorClip();
             ApplyFreezeWorldPostProcess(enable || Target.HasFrozenTargets);
             if (!_profile.IsDesPortEngine && _profile.ChrFlagsOffset != 0)
             {
@@ -1611,7 +1698,53 @@ public sealed class CameraEngine : IDisposable
             : IsGameSpeedEnabled
                 ? Compat.Clamp(AppConfig.Current.GetGame(_profile.Id).GameSpeedValue, 0.05f, 20f)
                 : 1.0f;
-        _memory.WriteBytes(_addresses.DirectGameSpeed, BitConverter.GetBytes(speed), protect: true);
+
+        if (_addresses.Ds3SfxImp != 0)
+        {
+            nint gxf = _memory.FollowPointer(_addresses.Ds3SfxImp, 0x58, true);
+            if (gxf >= 0x10000)
+                _memory.Write(gxf + 0x5D0, IsFreezeWorldEnabled ? 0f : (IsGameSpeedEnabled ? speed : 1.0f));
+        }
+
+        if (_addresses.Ds3ChrSpeedMul != 0)
+        {
+            byte[] chrPatch = IsFreezeWorldEnabled
+                ? [0x0F, 0x57, 0xC0, 0x90, 0x90, 0x90, 0x90, 0x90] // xorps xmm0, xmm0; 5x nop
+                : [0xF3, 0x0F, 0x59, 0x83, 0x60, 0x09, 0x00, 0x00]; // mulss xmm0, [rbx+0x960]
+            _memory.WriteBytes(_addresses.Ds3ChrSpeedMul, chrPatch, protect: true);
+        }
+
+        if (_addresses.Ds3BulletUpdate != 0)
+        {
+            byte[] bulPatch = IsFreezeWorldEnabled
+                ? [0x0F, 0x57, 0xFF] // xorps xmm7, xmm7 (dt = 0 for movement, timers & lifetime; keeps hitboxes alive!)
+                : [0x0F, 0x28, 0xF9]; // movaps xmm7, xmm1
+            _memory.WriteBytes(_addresses.Ds3BulletUpdate, bulPatch, protect: true);
+        }
+
+        if (_addresses.Ds3BulletSpawn != 0)
+        {
+            byte[] spawnPatch = IsFreezeWorldEnabled
+                ? [0x31, 0xC0, 0xC3, 0x90, 0x90, 0x90] // xor eax, eax; ret; 3x nop (no stacked bullets during freeze)
+                : [0x40, 0x53, 0x48, 0x83, 0xEC, 0x30]; // push rbx; sub rsp, 0x30
+            _memory.WriteBytes(_addresses.Ds3BulletSpawn, spawnPatch, protect: true);
+        }
+
+        // Stop DS3 enemy/boss AI thinking, attacks, and mid-attack turning during Freeze World:
+        // ChrDbgFlags+0x0B = AllNoAttack, +0x0C = AllNoMove (zeroes turn speed in ChrCtrl), +0x0D = AllNoUpdateAI.
+        if (_profile.Id == GameProfile.DarkSouls3.Id && _addresses.ChrDbgFlags != 0)
+        {
+            byte dbgFreeze = IsFreezeWorldEnabled ? (byte)1 : (byte)0;
+            _memory.WriteBytes(_addresses.ChrDbgFlags + 0x0B, [dbgFreeze, dbgFreeze, dbgFreeze]);
+        }
+
+        // In DS3, DirectGameSpeed writes [rbx+0x960] at the END of each frame, while Ds3ChrSpeedMul reads it at the START.
+        // Keep DirectGameSpeed at 1.0f (or GameSpeedValue) when Ds3ChrSpeedMul handles Freeze World, so [rbx+0x960] stays
+        // non-zero and Frame +1 immediately advances characters on the very first frame in sync with projectiles!
+        float directSpeed = (IsFreezeWorldEnabled && _addresses.Ds3ChrSpeedMul != 0)
+            ? (IsGameSpeedEnabled ? Compat.Clamp(AppConfig.Current.GetGame(_profile.Id).GameSpeedValue, 0.05f, 20f) : 1.0f)
+            : speed;
+        _memory.WriteBytes(_addresses.DirectGameSpeed, BitConverter.GetBytes(directSpeed), protect: true);
     }
 
     public void ToggleGodMode(bool enable)
@@ -7287,6 +7420,19 @@ public sealed class CameraEngine : IDisposable
             if (_dsrStepCave != 0) UpdateDsrWorldStep(forceCleanup: true);
             if (_ds2SpeedCave != 0) UpdateDs2SpeedHook();
             if (_bbSpeedCave != 0) UpdateBbSpeedHook(forceCleanup: true);
+            if (_addresses.Ds3ChrSpeedMul != 0)
+                _memory.WriteBytes(_addresses.Ds3ChrSpeedMul, [0xF3, 0x0F, 0x59, 0x83, 0x60, 0x09, 0x00, 0x00], protect: true);
+            if (_addresses.Ds3BulletUpdate != 0)
+                _memory.WriteBytes(_addresses.Ds3BulletUpdate, [0x0F, 0x28, 0xF9], protect: true);
+            if (_addresses.Ds3BulletSpawn != 0)
+                _memory.WriteBytes(_addresses.Ds3BulletSpawn, [0x40, 0x53, 0x48, 0x83, 0xEC, 0x30], protect: true);
+            if (_addresses.Ds3SfxImp != 0)
+            {
+                nint gxf = _memory.FollowPointer(_addresses.Ds3SfxImp, 0x58, true);
+                if (gxf >= 0x10000) _memory.Write(gxf + 0x5D0, 1.0f);
+            }
+            if (_profile.Id == GameProfile.DarkSouls3.Id && _addresses.ChrDbgFlags != 0)
+                _memory.WriteBytes(_addresses.ChrDbgFlags + 0x0B, [0, 0, 0]);
             if (_ds2NoDamageCave != 0) ApplyDs2PlayerNoDamageHook(false);
             if (_ds2FasterMenuCave != 0) ApplyFasterMenuMemory(false);
             if (_fovCave != 0 || AppConfig.Current.GetGame(_profile.Id).FovValue > 0f) ApplyFovMemory(0f);
@@ -7596,6 +7742,7 @@ public sealed class CameraEngine : IDisposable
     private void OnFastTick()
     {
         if (!_memory.IsAttached) return;
+        UpdateDs3CursorClip();
         Target.TickFrozenTargets();
 
         if (IsGodModeEnabled && (_profile.Id == GameProfile.Nightreign.Id || _profile.Id == GameProfile.EldenRing.Id))
