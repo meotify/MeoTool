@@ -1,0 +1,1069 @@
+﻿<Window x:Class="FromCam.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="MeoTool"
+        Icon="Assets/soulcam.ico"
+        Width="544"
+        SizeToContent="Height"
+        ResizeMode="CanMinimize"
+        WindowStartupLocation="CenterScreen"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        Background="{StaticResource BgBrush}">
+    <Grid>
+    <StackPanel Margin="12">
+        <!-- Header: Brand + Game Switcher -->
+        <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="7" Padding="10,8">
+            <StackPanel>
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Image Source="Assets/soulcam.png" Width="20" Height="20" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,7,0" />
+                        <TextBlock Text="MeoTool" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                        <TextBlock x:Name="VersionText" Text="v1.0.0" FontSize="10.5" Foreground="{StaticResource MutedBrush}" Margin="6,2,0,0" VerticalAlignment="Center" />
+                        <Button x:Name="UpdateBannerBtn" Padding="7,2" Margin="8,0,0,0" FontSize="10" Visibility="Collapsed"
+                                Foreground="{DynamicResource AccentBrush}" BorderBrush="{DynamicResource AccentBrush}"
+                                Click="UpdateBannerBtn_Click" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="SearchOpenBtn" Padding="8,3" Margin="0,0,6,0" FontSize="10.5"
+                                ToolTip="Open Search (Ctrl+F7)" Click="SearchOpenBtn_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Canvas Width="12" Height="12" Margin="0,0,5,0" VerticalAlignment="Center">
+                                    <Ellipse Width="7.5" Height="7.5" Canvas.Left="1" Canvas.Top="1" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5" />
+                                    <Line X1="7.4" Y1="7.4" X2="10.8" Y2="10.8" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                </Canvas>
+                                <TextBlock x:Name="SearchOpenBtnText" Text="Search" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <Border Background="{StaticResource RecessedBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="3" Padding="4,0" Margin="6,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Ctrl+F7" FontSize="9" Foreground="{StaticResource MutedBrush}" />
+                                </Border>
+                            </StackPanel>
+                        </Button>
+                        <Grid VerticalAlignment="Center">
+                            <Button x:Name="LangMenuBtn" Padding="8,3" FontSize="10.5"
+                                    ToolTip="Switch interface language (EN / RU / UA)" Click="LangMenuBtn_Click">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock x:Name="LangCurrentText" Text="EN" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <Path x:Name="LangChevron" Width="8" Height="6" Stretch="None"
+                                          Data="M 0.5,1.2 L 4,4.7 L 7.5,1.2" Stroke="{StaticResource MutedBrush}" StrokeThickness="1.4"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                          Margin="6,1,0,0" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                                        <Path.RenderTransform>
+                                            <RotateTransform x:Name="LangChevronRotate" Angle="0" />
+                                        </Path.RenderTransform>
+                                    </Path>
+                                </StackPanel>
+                            </Button>
+                            <Popup x:Name="LangPopup" PlacementTarget="{Binding ElementName=LangMenuBtn}" Placement="Bottom"
+                                   HorizontalOffset="-56" VerticalOffset="4" AllowsTransparency="True" StaysOpen="False"
+                                   Opened="LangPopup_Opened" Closed="LangPopup_Closed">
+                                <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}"
+                                        BorderThickness="1" CornerRadius="6" Padding="4" MinWidth="112">
+                                    <StackPanel>
+                                        <Button x:Name="LangEnBtn" Padding="8,5" HorizontalContentAlignment="Left" BorderThickness="0" Click="SelectLangEn_Click">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="EN" FontSize="10.5" FontWeight="Bold" Width="24" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                                                <TextBlock Text="English" FontSize="11.5" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="LangRuBtn" Padding="8,5" Margin="0,2,0,0" HorizontalContentAlignment="Left" BorderThickness="0" Click="SelectLangRu_Click">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="RU" FontSize="10.5" FontWeight="Bold" Width="24" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                                                <TextBlock Text="Русский" FontSize="11.5" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="LangUkBtn" Padding="8,5" Margin="0,2,0,0" HorizontalContentAlignment="Left" BorderThickness="0" Click="SelectLangUk_Click">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="UA" FontSize="10.5" FontWeight="Bold" Width="24" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                                                <TextBlock Text="Українська" FontSize="11.5" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <CheckBox x:Name="AutoUpdateCheck" Content="Auto-update" FontSize="10.5" Margin="8,0,0,0"
+                                  VerticalAlignment="Center"
+                                  ToolTip="Automatically check GitHub Releases for new MeoTool versions on startup."
+                                  Click="AutoUpdateCheck_Click" />
+                    </StackPanel>
+                </Grid>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="5" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="5" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="5" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Button x:Name="NightreignTabBtn" Grid.Row="0" Grid.Column="0" Content="ER: Nightreign" Padding="2,5" FontSize="11" FontWeight="SemiBold" Click="SelectNightreign_Click" />
+                    <Button x:Name="EldenRingTabBtn" Grid.Row="0" Grid.Column="2" Content="Elden Ring" Padding="2,5" FontSize="11" FontWeight="SemiBold" Click="SelectEldenRing_Click" />
+                    <Button x:Name="SekiroTabBtn" Grid.Row="0" Grid.Column="4" Content="Sekiro" Padding="2,5" FontSize="11" FontWeight="SemiBold" Click="SelectSekiro_Click" />
+                    <Button x:Name="Ds3TabBtn" Grid.Row="2" Grid.Column="0" Content="Dark Souls III" Padding="2,5" FontSize="11" FontWeight="SemiBold" Click="SelectDs3_Click" />
+                    <Button x:Name="Ds2TabBtn" Grid.Row="2" Grid.Column="2" Content="DS2: SotFS" Padding="2,5" FontSize="11" FontWeight="SemiBold" Click="SelectDs2_Click" />
+                    <Button x:Name="DsrTabBtn" Grid.Row="2" Grid.Column="4" Content="DS: Remastered" Padding="2,5" FontSize="11" FontWeight="SemiBold" Click="SelectDsr_Click" />
+                </Grid>
+
+                <!-- Collapsible Non-Steam PC Ports -->
+                <Button x:Name="NonSteamToggleBtn" Margin="0,5,0,0" Padding="0,2" Height="18"
+                        Background="Transparent" BorderThickness="0" Cursor="Hand"
+                        ToolTip="Show / hide Non-Steam PC ports (Bloodborne, Demon's Souls)"
+                        Click="NonSteamToggleBtn_Click">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock x:Name="NonSteamToggleText" Text="Non-Steam" FontSize="10" FontWeight="SemiBold"
+                                   Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                        <Path x:Name="NonSteamChevron" Width="8" Height="6" Stretch="None"
+                              Data="M 0.5,1.2 L 4,4.7 L 7.5,1.2" Stroke="{StaticResource MutedBrush}" StrokeThickness="1.35"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Margin="5,1,0,0" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                            <Path.RenderTransform>
+                                <RotateTransform x:Name="NonSteamChevronRotate" Angle="0" />
+                            </Path.RenderTransform>
+                        </Path>
+                    </StackPanel>
+                </Button>
+                <Grid x:Name="NonSteamGamesRow" Margin="0,4,0,0" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="5" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="BloodborneTabBtn" Grid.Column="0" Content="Bloodborne (Supermedo)" Padding="2,5" FontSize="10.5" FontWeight="SemiBold" Click="SelectBloodborne_Click" />
+                    <Button x:Name="DemonsSoulsTabBtn" Grid.Column="2" Content="Demon's Souls (Regaliant)" Padding="2,5" FontSize="10.5" FontWeight="SemiBold" Click="SelectDemonsSouls_Click" />
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- Status + Launch Strip -->
+        <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="7" Padding="10,8" Margin="0,8,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Ellipse x:Name="StatusDot" Grid.Column="0" Width="8" Height="8" Fill="#D9534F" Margin="0,0,8,0" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock x:Name="StatusText" Text="Waiting for game..." FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="GamepadText" Text="KB + Mouse" Foreground="{StaticResource MutedBrush}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Grid>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Grid x:Name="BbInfoBadge" Style="{StaticResource InfoBadgeStyle}" Margin="0,0,5,0"
+                          Visibility="Collapsed"
+                          ToolTip="Bloodborne (Supermedo) runs via bbport-windows (not Steam). Click the folder button to select the folder with Bloodborne.exe / Play Bloodborne.exe. 'Launch Game' starts Play Bloodborne.exe directly; 'Launcher' opens SuperMedo settings. MeoTool automatically attaches to bb-probe.exe even if the game was launched before MeoTool.">
+                        <Ellipse Width="16" Height="16" Fill="#141820" Stroke="#2C3342" StrokeThickness="1" IsHitTestVisible="False" />
+                        <Path Data="M 8,4.2 L 8,9.1 M 8,11.6 L 8,11.8"
+                              Stroke="{StaticResource MutedBrush}" StrokeThickness="1.6"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" IsHitTestVisible="False" />
+                    </Grid>
+                    <Button x:Name="BbBrowseFolderBtn" Content="Folder" Padding="6,5" FontSize="11" Margin="0,0,4,0" Visibility="Collapsed"
+                            ToolTip="Select the SuperMedo launcher folder (bbport-windows)." Click="BbBrowseFolder_Click" />
+                    <Button x:Name="BbLauncherBtn" Content="Launcher" Padding="7,5" FontSize="11" Margin="0,0,4,0" Visibility="Collapsed"
+                            ToolTip="Open SuperMedo Launcher (Bloodborne.exe) to configure graphics, DLSS/FSR, or mods." Click="BbLauncher_Click" />
+                    <Button x:Name="LaunchGameBtn" Content="Launch Game (Offline)" Padding="10,5" FontSize="11.5" FontWeight="SemiBold" Click="LaunchGame_Click" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Primary / Secondary Navigation Tabs -->
+        <Border Background="{StaticResource RecessedBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="7" Padding="4,4,4,0" Margin="0,8,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition x:Name="EnemyTabCol" Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition x:Name="VisualsTabCol" Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="CameraTabBtn" Grid.Column="0" Style="{StaticResource NavTabButtonStyle}" Content="Camera" Click="SelectCameraTab_Click" />
+                <Button x:Name="EnemyTabBtn" Grid.Column="1" Style="{StaticResource NavTabButtonStyle}" Content="Enemy" Click="SelectEnemyTab_Click" />
+                <Button x:Name="PlayerTabBtn" Grid.Column="2" Style="{StaticResource NavTabButtonStyle}" Content="Player" Click="SelectPlayerTab_Click" />
+                <Button x:Name="VisualsTabBtn" Grid.Column="3" Style="{StaticResource NavTabButtonStyle}" Content="Visuals" Click="SelectVisualsTab_Click" />
+                <Button x:Name="HotkeysTabBtn" Grid.Column="4" Style="{StaticResource NavTabButtonStyle}" Content="Hotkeys" Click="SelectHotkeysTab_Click" />
+            </Grid>
+        </Border>
+
+        <!-- TAB 1: CAMERA & WORLD (Primary) -->
+        <Border x:Name="CameraTabPanel" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="7" Padding="14,12" Margin="0,8,0,0">
+            <StackPanel>
+                <Grid Margin="0,0,0,9">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="236" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="CAMERA &amp; WORLD" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" FontSize="11" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="CamSubControlsBtn" Style="{StaticResource NavTabButtonStyle}" Content="Controls" Padding="0,1,0,4" Margin="0,0,14,0" FontSize="11" FontWeight="SemiBold" Click="SelectCamSubControls_Click" />
+                        <Button x:Name="CamSubCinemaBtn" Style="{StaticResource NavTabButtonStyle}" Content="Cinema &amp; Paths" Padding="0,1,0,4" FontSize="11" FontWeight="SemiBold" Click="SelectCamSubCinema_Click" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- SUB-TAB 1A: CONTROLS -->
+                <StackPanel x:Name="CamControlsSubPanel">
+                    <!-- Core Camera & World Toggles -->
+                    <WrapPanel Orientation="Horizontal">
+                        <CheckBox x:Name="FreeCamCheck" Width="236" Height="25" Content="Free Cam" ToolTip="Detaches the camera for free flight using keyboard/mouse or controller." Click="FreeCamCheck_Click" />
+                        <CheckBox x:Name="AllowMoveCheck" Width="236" Height="25" Content="Allow Player Move" ToolTip="Allows controlling your character while Free Cam stays active." Click="AllowMoveCheck_Click" />
+                        <StackPanel Width="236" Height="25" Orientation="Horizontal" VerticalAlignment="Center">
+                            <CheckBox x:Name="FreezeWorldCheck" Content="Freeze World" VerticalAlignment="Center" ToolTip="Pauses the game world and automatically disables motion blur for clean shots." Click="FreezeWorldCheck_Click" />
+                            <Grid x:Name="Ds2FreezeWarnBadge" Style="{StaticResource InfoBadgeStyle}" Margin="6,0,0,0"
+                                  Visibility="Collapsed"
+                                  ToolTip="When using the Lighting Engine / Faraam Preset mod, Freeze World may work incorrectly outside Free Cam. It is recommended to use it together with Free Cam.">
+                                <Ellipse Width="16" Height="16" Fill="#141820" Stroke="#2C3342" StrokeThickness="1" IsHitTestVisible="False" />
+                                <Path Data="M 8,4.2 L 8,9.1 M 8,11.6 L 8,11.8"
+                                      Stroke="{StaticResource MutedBrush}" StrokeThickness="1.6"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" IsHitTestVisible="False" />
+                            </Grid>
+                        </StackPanel>
+                        <CheckBox x:Name="GameSpeedCheck" Width="236" Height="25" Content="Toggle Game Speed" ToolTip="Applies the custom Game Speed multiplier below." Click="GameSpeedCheck_Click" />
+                    </WrapPanel>
+
+                    <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,7,0,6" />
+                    <TextBlock Text="CAMERA MODES" Foreground="{StaticResource MutedBrush}" FontWeight="Bold" FontSize="10" Margin="0,0,0,4" />
+                    <WrapPanel x:Name="CameraModesPanel">
+                        <CheckBox x:Name="RememberFreeCamPosCheck" Width="236" Height="25" Content="Keep Position" ToolTip="Re-entering Free Cam resumes from its last position instead of resetting to the player." Click="RememberFreeCamPosCheck_Click" />
+                        <CheckBox x:Name="UnlimitedRotCheck" Width="236" Height="25" Content="360° Rotation" ToolTip="Removes vertical pitch limits for full 360-degree camera rotation." Click="UnlimitedRotCheck_Click" />
+                        <CheckBox x:Name="CamLookAtTargetCheck" Width="236" Height="25" Content="Lock on Target" ToolTip="Locks onto targets from Free Cam with 2x range and keeps the camera aimed at the locked enemy." Click="CamLookAtTargetCheck_Click" />
+                        <CheckBox x:Name="DisableCamAutoRotateCheck" Width="236" Height="25" Content="No Auto-Rotate" ToolTip="Disables automatic camera rotation when moving or strafing." Visibility="Collapsed" Click="DisableCamAutoRotateCheck_Click" />
+                    </WrapPanel>
+
+                    <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,7,0,6" />
+                    <TextBlock Text="TRACKING" Foreground="{StaticResource MutedBrush}" FontWeight="Bold" FontSize="10" Margin="0,0,0,4" />
+                    <WrapPanel>
+                        <CheckBox x:Name="CamFollowPlayerCheck" Width="236" Height="25" Content="Follow Player" ToolTip="Locks Free Cam relative to your character so it follows you at the chosen distance and angle." Click="CamFollowPlayerCheck_Click" />
+                        <CheckBox x:Name="CamLockAngleCheck" Width="236" Height="25" Content="Lock Angle" ToolTip="Disables mouse and controller rotation for the attached/target camera, keeping one fixed angle." Click="CamLockAngleCheck_Click" />
+                    </WrapPanel>
+
+                    <!-- Position & Frame Step Actions -->
+                    <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="6" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="6" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="MoveCamBtn" Grid.Column="0" Content="Cam → Player" ToolTip="Moves the free camera directly to your character's position." Click="MoveCamToPlayer_Click" />
+                        <Button x:Name="MovePlayerBtn" Grid.Column="2" Content="Player → Cam" ToolTip="Teleports your character to the current Free Cam position." Click="MovePlayerToCam_Click" />
+                        <Button x:Name="FrameStepBtn" Grid.Column="4" Content="Frame +1" Padding="10,5" ToolTip="Advances the frozen world by 1 frame (Frameskip)." Click="FrameStep_Click" />
+                    </Grid>
+
+                    <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,9" />
+
+                    <!-- Save / Restore Camera Position Slots -->
+                    <Grid Margin="0,0,0,9">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="116" />
+                            <ColumnDefinition Width="52" />
+                            <ColumnDefinition Width="4" />
+                            <ColumnDefinition Width="52" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="52" />
+                            <ColumnDefinition Width="4" />
+                            <ColumnDefinition Width="52" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="52" />
+                            <ColumnDefinition Width="4" />
+                            <ColumnDefinition Width="52" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="Cam Presets" Foreground="{StaticResource MutedBrush}" FontSize="11.5" VerticalAlignment="Center" />
+                        <Button x:Name="CamSave1Btn" Grid.Column="1" Content="S1" Height="24" Padding="0" FontSize="11" ToolTip="Save camera position &amp; FOV to Slot 1" Tag="0" Click="CamSaveSlot_Click" />
+                        <Button x:Name="CamLoad1Btn" Grid.Column="3" Content="L1" Height="24" Padding="0" FontSize="11" ToolTip="Restore camera from Slot 1" Tag="0" Click="CamLoadSlot_Click" />
+                        <Button x:Name="CamSave2Btn" Grid.Column="5" Content="S2" Height="24" Padding="0" FontSize="11" ToolTip="Save camera position &amp; FOV to Slot 2" Tag="1" Click="CamSaveSlot_Click" />
+                        <Button x:Name="CamLoad2Btn" Grid.Column="7" Content="L2" Height="24" Padding="0" FontSize="11" ToolTip="Restore camera from Slot 2" Tag="1" Click="CamLoadSlot_Click" />
+                        <Button x:Name="CamSave3Btn" Grid.Column="9" Content="S3" Height="24" Padding="0" FontSize="11" ToolTip="Save camera position &amp; FOV to Slot 3" Tag="2" Click="CamSaveSlot_Click" />
+                        <Button x:Name="CamLoad3Btn" Grid.Column="11" Content="L3" Height="24" Padding="0" FontSize="11" ToolTip="Restore camera from Slot 3" Tag="2" Click="CamLoadSlot_Click" />
+                    </Grid>
+
+                    <!-- Speed & Sensitivity -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="116" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="52" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="27" />
+                            <RowDefinition Height="27" />
+                            <RowDefinition Height="27" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Free Cam Speed" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
+                        <Slider x:Name="FreeCamSpeedSlider" Grid.Row="0" Grid.Column="1" Minimum="0.5" Maximum="30" Value="7" ValueChanged="Slider_ValueChanged" />
+                        <TextBox x:Name="FreeCamSpeedBox" Grid.Row="0" Grid.Column="3" Style="{StaticResource NumericBoxStyle}" Tag="FreeCamSpeed" LostFocus="NumericBox_Commit" KeyDown="NumericBox_KeyDown" />
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Look Sensitivity" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
+                        <Slider x:Name="LookSensSlider" Grid.Row="1" Grid.Column="1" Minimum="0.1" Maximum="3.0" Value="1.0" ValueChanged="Slider_ValueChanged" />
+                        <TextBox x:Name="LookSensBox" Grid.Row="1" Grid.Column="3" Style="{StaticResource NumericBoxStyle}" Tag="LookSens" LostFocus="NumericBox_Commit" KeyDown="NumericBox_KeyDown" />
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Game Speed" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
+                        <Slider x:Name="GameSpeedSlider" Grid.Row="2" Grid.Column="1" Minimum="0.1" Maximum="5.0" Value="0.5" ValueChanged="Slider_ValueChanged" />
+                        <TextBox x:Name="GameSpeedBox" Grid.Row="2" Grid.Column="3" Style="{StaticResource NumericBoxStyle}" Tag="GameSpeed" LostFocus="NumericBox_Commit" KeyDown="NumericBox_KeyDown" />
+                    </Grid>
+                </StackPanel>
+
+                <!-- SUB-TAB 1B: CINEMA, INTERPOLATION, SHAKE & DOLLY PATHS -->
+                <StackPanel x:Name="CamCinemaSubPanel" Visibility="Collapsed">
+                    <!-- Input Interpolation -->
+                    <TextBlock Text="INPUT INTERPOLATION (SMOOTHING)" Foreground="{StaticResource MutedBrush}" FontWeight="Bold" FontSize="10" Margin="0,0,0,5" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="116" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="52" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="25" />
+                            <RowDefinition Height="25" />
+                            <RowDefinition Height="25" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Move Smoothing" Foreground="{StaticResource MutedBrush}" FontSize="11.5" VerticalAlignment="Center" />
+                        <Slider x:Name="CamMoveSmoothSlider" Grid.Row="0" Grid.Column="1" Minimum="0" Maximum="0.95" Value="0" ValueChanged="Slider_ValueChanged" />
+                        <TextBox x:Name="CamMoveSmoothBox" Grid.Row="0" Grid.Column="3" Style="{StaticResource NumericBoxStyle}" Tag="CamMoveSmooth" LostFocus="NumericBox_Commit" KeyDown="NumericBox_KeyDown" />
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Look Smoothing" Foreground="{StaticResource MutedBrush}" FontSize="11.5" VerticalAlignment="Center" />
+                        <Slider x:Name="CamLookSmoothSlider" Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="0.95" Value="0" ValueChanged="Slider_ValueChanged" />
+                        <TextBox x:Name="CamLookSmoothBox" Grid.Row="1" Grid.Column="3" Style="{StaticResource NumericBoxStyle}" Tag="CamLookSmooth" LostFocus="NumericBox_Commit" KeyDown="NumericBox_KeyDown" />
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="FOV Smoothing" Foreground="{StaticResource MutedBrush}" FontSize="11.5" VerticalAlignment="Center" />
+                        <Slider x:Name="CamFovSmoothSlider" Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="0.95" Value="0" ValueChanged="Slider_ValueChanged" />
+                        <TextBox x:Name="CamFovSmoothBox" Grid.Row="2" Grid.Column="3" Style="{StaticResource NumericBoxStyle}" Tag="CamFovSmooth" LostFocus="NumericBox_Commit" KeyDown="NumericBox_KeyDown" />
+                    </Grid>
+
+                    <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,8" />
+
+                    <!-- Camera Shake -->
+                    <CheckBox x:Name="CamShakeCheck" Content="Camera Shake (Handheld — Manual &amp; Paths)" Margin="0,0,0,4" PreviewMouseLeftButtonDown="ShakeEaster_Click" Click="CamShakeCheck_Click" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="116" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="52" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="25" />
+                            <RowDefinition Height="25" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Shake Amplitude" Foreground="{StaticResource MutedBrush}" Background="Transparent" FontSize="11.5" VerticalAlignment="Center" MouseLeftButtonDown="ShakeEaster_Click" />
+                        <Slider x:Name="CamShakeAmpSlider" Grid.Row="0" Grid.Column="1" Minimum="0" Maximum="2.0" Value="0.35" ValueChanged="Slider_ValueChanged" />
+                        <TextBox x:Name="CamShakeAmpBox" Grid.Row="0" Grid.Column="3" Style="{StaticResource NumericBoxStyle}" Tag="CamShakeAmp" LostFocus="NumericBox_Commit" KeyDown="NumericBox_KeyDown" />
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Shake Frequency" Foreground="{StaticResource MutedBrush}" Background="Transparent" FontSize="11.5" VerticalAlignment="Center" MouseLeftButtonDown="ShakeEaster_Click" />
+                        <Slider x:Name="CamShakeFreqSlider" Grid.Row="1" Grid.Column="1" Minimum="0.2" Maximum="5.0" Value="1.5" ValueChanged="Slider_ValueChanged" />
+                        <TextBox x:Name="CamShakeFreqBox" Grid.Row="1" Grid.Column="3" Style="{StaticResource NumericBoxStyle}" Tag="CamShakeFreq" LostFocus="NumericBox_Commit" KeyDown="NumericBox_KeyDown" />
+                    </Grid>
+
+                    <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,8" />
+
+                    <!-- Dolly Cam Paths -->
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="DOLLY CAM PATHS" Foreground="{StaticResource MutedBrush}" FontWeight="Bold" FontSize="10" VerticalAlignment="Center" />
+                        <TextBlock x:Name="DollyStatusText" Grid.Column="1" Text="Nodes: 0" Foreground="{DynamicResource AccentBrush}" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </Grid>
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="5" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="5" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="5" />
+                            <ColumnDefinition Width="1.05*" />
+                            <ColumnDefinition Width="5" />
+                            <ColumnDefinition Width="1.1*" />
+                            <ColumnDefinition Width="5" />
+                            <ColumnDefinition Width="32" />
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="DollyAddNodeBtn" Grid.Column="0" Content="+ Node" Padding="4,4" FontSize="11" ToolTip="Add current camera pose &amp; FOV as a path keyframe" Click="DollyAddNode_Click" />
+                        <Button x:Name="DollyRemoveLastBtn" Grid.Column="2" Content="- Last" Padding="4,4" FontSize="11" ToolTip="Remove last keyframe" Click="DollyRemoveLast_Click" />
+                        <Button x:Name="DollyClearBtn" Grid.Column="4" Content="Clear" Padding="4,4" FontSize="11" ToolTip="Clear all path keyframes" Click="DollyClear_Click" />
+                        <Button x:Name="DollyPlayBtn" Grid.Column="6" Content="▶ Play" Padding="4,4" FontSize="11" FontWeight="SemiBold" Click="DollyPlay_Click" />
+                        <Button x:Name="DollyPauseBtn" Grid.Column="8" Content="⏸ Pause" Padding="4,4" FontSize="11" ToolTip="Pause / slow-stop path playback (Space in Free Cam). Uses smooth deceleration when Ease is enabled." Click="DollyPause_Click" />
+                        <Button x:Name="DollyRestartBtn" Grid.Column="10" Content="↺" Padding="2,3" FontSize="13" FontWeight="Bold" ToolTip="Restart path playback from the first node (R in Free Cam)" Click="DollyRestart_Click" />
+                    </Grid>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="86" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="46" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="Duration (s)" Foreground="{StaticResource MutedBrush}" FontSize="11.5" VerticalAlignment="Center" />
+                        <Slider x:Name="DollyDurationSlider" Grid.Column="1" Minimum="0.5" Maximum="60" Value="8" ValueChanged="Slider_ValueChanged" />
+                        <TextBox x:Name="DollyDurationBox" Grid.Column="3" Style="{StaticResource NumericBoxStyle}" Tag="DollyDuration" LostFocus="NumericBox_Commit" KeyDown="NumericBox_KeyDown" />
+                        <CheckBox x:Name="DollyLoopCheck" Grid.Column="5" Content="Loop" FontSize="11.5" Click="DollyOptionsCheck_Click" />
+                        <CheckBox x:Name="DollyEasingCheck" Grid.Column="7" Content="Ease" FontSize="11.5" Click="DollyOptionsCheck_Click" />
+                    </Grid>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- TAB 2: ENEMY CONTROL -->
+        <Border x:Name="EnemyTabPanel" Visibility="Collapsed" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="7" Padding="14,12" Margin="0,8,0,0">
+            <StackPanel>
+                <Grid Margin="0,0,0,9">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="236" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="ENEMY CONTROL" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <Border x:Name="TargetBadge" Background="{StaticResource RecessedBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="6,1">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Ellipse x:Name="TargetDot" Width="6" Height="6" Fill="#666C7A" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                <TextBlock x:Name="TargetStatusText" Text="NO TARGET" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="EnemySubTargetBtn" Style="{StaticResource NavTabButtonStyle}" Content="Target" Padding="0,1,0,4" Margin="0,0,14,0" FontSize="11" FontWeight="SemiBold" Click="SelectEnemySubTarget_Click" />
+                        <Button x:Name="EnemySubActionsBtn" Style="{StaticResource NavTabButtonStyle}" Content="Actions &amp; Bosses" Padding="0,1,0,4" FontSize="11" FontWeight="SemiBold" Click="SelectEnemySubActions_Click" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- Shared Track Lock-On bar (visible on both Enemy sub-tabs) -->
+                <CheckBox x:Name="TargetHookCheck" Height="24" Margin="0,0,0,8" Content="Track Lock-On" FontSize="12" ToolTip="Hooks lock-on to capture and control the last locked enemy or boss." Click="TargetHookCheck_Click" />
+
+                <!-- SUB-TAB 2A: TARGET (Vitals, HP & Behavior) -->
+                <StackPanel x:Name="EnemyTargetSubPanel">
+                    <TextBlock Text="TARGET VITALS" Foreground="{StaticResource MutedBrush}" FontWeight="Bold" FontSize="10" Margin="0,0,0,6" />
+
+                    <!-- Vitals & Resistances Telemetry Card -->
+                    <Border Background="{StaticResource RecessedBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,10">
+                        <StackPanel>
+                            <!-- HP Bar -->
+                            <Grid Margin="0,0,0,3">
+                                <TextBlock Text="HP" FontSize="10.5" FontWeight="Bold" Foreground="#D95F6E" />
+                                <TextBlock x:Name="TargetHpValueText" Text="— / —" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                            </Grid>
+                            <Grid Height="6" Margin="0,0,0,8">
+                                <Rectangle Fill="#1A1E28" RadiusX="3" RadiusY="3" />
+                                <Rectangle x:Name="TargetHpBar" HorizontalAlignment="Left" Width="0" Fill="#C94A5A" RadiusX="3" RadiusY="3" />
+                            </Grid>
+
+                            <!-- Poise / Posture Bar -->
+                            <Grid Margin="0,0,0,3">
+                                <TextBlock x:Name="TargetPoiseLabelText" Text="POISE" FontSize="10.5" FontWeight="Bold" Foreground="#D4A359" />
+                                <TextBlock x:Name="TargetPoiseValueText" Text="— / —" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                            </Grid>
+                            <Grid Height="6" Margin="0,0,0,8">
+                                <Rectangle Fill="#1A1E28" RadiusX="3" RadiusY="3" />
+                                <Rectangle x:Name="TargetPoiseBar" HorizontalAlignment="Left" Width="0" Fill="#D4A359" RadiusX="3" RadiusY="3" />
+                            </Grid>
+
+                            <!-- Game-Specific Status / Resistance Matrix -->
+                            <UniformGrid x:Name="TargetResistGrid" Columns="2" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- HP Actions Strip -->
+                    <Grid Height="28" Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="60" />
+                            <ColumnDefinition Width="5" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="Set HP" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBox x:Name="TargetHpBox" Grid.Column="1" Style="{StaticResource NumericBoxStyle}" Width="60" Tag="TargetHp" KeyDown="TargetHpBox_KeyDown" />
+                        <Button x:Name="TargetSetHpBtn" Grid.Column="3" Content="Apply" Height="24" Padding="8,0" FontSize="11" Click="TargetSetHp_Click" />
+                        <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="TargetHp1Btn" Content="1" Height="24" Padding="7,0" FontSize="11" Margin="0,0,3,0" ToolTip="Set target HP to 1" Click="TargetHp1_Click" />
+                            <Button x:Name="TargetHp25Btn" Content="25%" Height="24" Padding="6,0" FontSize="11" Margin="0,0,3,0" ToolTip="Set target HP to 25%" Click="TargetHp25_Click" />
+                            <Button x:Name="TargetHp50Btn" Content="50%" Height="24" Padding="6,0" FontSize="11" Margin="0,0,3,0" ToolTip="Set target HP to 50%" Click="TargetHp50_Click" />
+                            <Button x:Name="TargetHp75Btn" Content="75%" Height="24" Padding="6,0" FontSize="11" Margin="0,0,3,0" ToolTip="Set target HP to 75%" Click="TargetHp75_Click" />
+                            <Button x:Name="TargetHpFullBtn" Content="Full" Height="24" Padding="7,0" FontSize="11" Margin="0,0,5,0" ToolTip="Restore target HP to 100%" Click="TargetHpFull_Click" />
+                            <Button x:Name="TargetKillBtn" Content="Kill" Height="24" Padding="9,0" FontSize="11" FontWeight="SemiBold" BorderBrush="#A63B48" Foreground="#F0808C" ToolTip="Instantly sets target HP to 0." Click="TargetKill_Click" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,2,0,8" />
+
+                    <!-- Behavior Toggles (3x2 Grid) -->
+                    <TextBlock Text="BEHAVIOR" Foreground="{StaticResource MutedBrush}" FontWeight="Bold" FontSize="10" Margin="0,0,0,5" />
+                    <WrapPanel Orientation="Horizontal">
+                        <CheckBox x:Name="TargetDisableAiCheck" Width="236" Height="26" Content="Disable AI" ToolTip="Stops the locked enemy or boss from thinking and moving." Click="TargetDisableAiCheck_Click" />
+                        <CheckBox x:Name="TargetNoAttackCheck" Width="236" Height="26" Content="No Attack" ToolTip="Prevents the target from performing attacks while keeping movement active." Click="TargetNoAttackCheck_Click" />
+                        <CheckBox x:Name="TargetCamCheck" Width="236" Height="26" Content="Target Cam (3rd Person)" ToolTip="Moves the 3rd-person camera onto the locked enemy or boss." Click="TargetCamCheck_Click" />
+                        <CheckBox x:Name="TargetCamDynamicCheck" Width="236" Height="26" Content="Dynamic Target" ToolTip="Automatically switches Target Cam / Look-At when you change your lock-on target." Click="TargetCamDynamicCheck_Click" />
+                        <CheckBox x:Name="TargetFreezeHpCheck" Width="236" Height="26" Content="Freeze HP" ToolTip="Locks the target's HP at its current value." Click="TargetFreezeHpCheck_Click" />
+                        <CheckBox x:Name="TargetRepeatActCheck" Width="236" Height="26" Content="Repeat Last Action" ToolTip="Forces the boss or enemy to repeat its last performed attack." Click="TargetRepeatActCheck_Click" />
+                    </WrapPanel>
+                </StackPanel>
+
+                <!-- SUB-TAB 2B: ACTIONS & BOSSES (Speed, Transform, Action Loop & Boss Respawn) -->
+                <StackPanel x:Name="EnemyActionsSubPanel" Visibility="Collapsed">
+                    <TextBlock Text="SPEED &amp; TRANSFORM" Foreground="{StaticResource MutedBrush}" FontWeight="Bold" FontSize="10" Margin="0,0,0,6" />
+
+                    <!-- Target Speed & Angle Sliders (unified 100 | * | 10 | 52 | 6 | 52 grid) -->
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="96" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="52" />
+                            <ColumnDefinition Width="6" />
+                            <ColumnDefinition Width="52" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="30" />
+                            <RowDefinition x:Name="TargetTransformRowDef" Height="30" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Target Speed" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
+                        <Slider x:Name="TargetSpeedSlider" Grid.Row="0" Grid.Column="1" Minimum="0" Maximum="5" Value="1" ValueChanged="TargetSpeedSlider_ValueChanged" />
+                        <TextBox x:Name="TargetSpeedBox" Grid.Row="0" Grid.Column="3" Style="{StaticResource NumericBoxStyle}" Tag="TargetSpeed" LostFocus="NumericBox_Commit" KeyDown="NumericBox_KeyDown" />
+                        <Button x:Name="TargetSpeedResetBtn" Grid.Row="0" Grid.Column="5" Content="Reset" Style="{StaticResource InlineResetButtonStyle}" Click="TargetSpeedReset_Click" />
+
+                        <TextBlock x:Name="TargetRotationLabel" Grid.Row="1" Grid.Column="0" Text="Target Angle" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Visibility="Collapsed" />
+                        <Slider x:Name="TargetRotationSlider" Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="360" Value="0" ValueChanged="TargetRotationSlider_ValueChanged" Visibility="Collapsed" />
+                        <TextBox x:Name="TargetRotationBox" Grid.Row="1" Grid.Column="3" Style="{StaticResource NumericBoxStyle}" Tag="TargetRotation" LostFocus="NumericBox_Commit" KeyDown="NumericBox_KeyDown" Visibility="Collapsed" />
+                        <Button x:Name="TargetFlipAngleBtn" Grid.Row="1" Grid.Column="5" Content="Flip" Style="{StaticResource InlineResetButtonStyle}" ToolTip="Rotates the target by 180° around its vertical axis." Click="TargetFlipAngle_Click" Visibility="Collapsed" />
+                    </Grid>
+
+                    <!-- Quick Target Actions Strip (mirrors Camera tab's action bar) -->
+                    <UniformGrid x:Name="TargetQuickActionsGrid" Rows="1" Margin="0,0,0,2">
+                        <Button x:Name="TargetFreezeBtn" Content="Freeze Target" Height="26" Padding="8,0" FontSize="11.5" Margin="0,0,3,0" ToolTip="Freezes target animation (sets target speed to 0; click again to restore 1)." Click="TargetFreeze_Click" />
+                        <Button x:Name="TargetFrameStepBtn" Content="Frame +1" Height="26" Padding="8,0" FontSize="11.5" Margin="3,0,3,0" ToolTip="Advances the frozen target by 1 frame." Click="TargetFrameStep_Click" />
+                        <Button x:Name="TargetToPlayerBtn" Content="Target → Player" Height="26" Padding="8,0" FontSize="11.5" Margin="3,0,0,0" Visibility="Collapsed" ToolTip="Teleports the locked enemy or boss to the player's current position." Click="TargetToPlayer_Click" />
+                    </UniformGrid>
+
+                    <!-- Action Loop Block -->
+                    <StackPanel x:Name="TargetLoopActRow">
+                        <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,10,0,9" />
+                        <Grid Margin="0,0,0,6">
+                            <TextBlock Text="ACTION LOOP" Foreground="{StaticResource MutedBrush}" FontWeight="Bold" FontSize="10" VerticalAlignment="Center" />
+                            <TextBlock x:Name="TargetLastActText" Text="Last Act: —" Foreground="{StaticResource MutedBrush}" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        </Grid>
+                        <Grid Height="26">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="6" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="6" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="6" />
+                                <ColumnDefinition Width="68" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="TargetLoopActBox" Grid.Column="0" Height="26" Style="{StaticResource NumericBoxStyle}" Tag="LoopAct" KeyDown="TargetLoopActBox_KeyDown" />
+                            <Button x:Name="TargetLoopActBtn" Grid.Column="2" Content="Loop Act" Height="26" Padding="8,0" FontSize="11.5" Click="TargetLoopAct_Click" />
+                            <Button x:Name="TargetLoopLastActBtn" Grid.Column="4" Content="Loop Last Act" Height="26" Padding="8,0" FontSize="11.5" ToolTip="Copies the target's Last Act ID into the box and loops it." Click="TargetLoopLastAct_Click" />
+                            <Button x:Name="TargetClearActBtn" Grid.Column="6" Content="Clear" Height="26" Padding="8,0" FontSize="11.5" Click="TargetClearAct_Click" />
+                        </Grid>
+                    </StackPanel>
+
+                    <!-- Boss Respawn -->
+                    <StackPanel x:Name="BossRespawnSection" Visibility="Collapsed">
+                        <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,10,0,9" />
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,7">
+                            <TextBlock Text="BOSS RESPAWN" Foreground="{StaticResource MutedBrush}" FontWeight="Bold" FontSize="10" VerticalAlignment="Center" />
+                            <Grid Style="{StaticResource InfoBadgeStyle}" Margin="6,0,0,0"
+                                  ToolTip="Resets boss defeat flags, arena bonfires, and related boss events. Click the reload button that appears after respawning (or reload the area) for the boss to reappear.">
+                                <Ellipse Width="16" Height="16" Fill="#141820" Stroke="#2C3342" StrokeThickness="1" IsHitTestVisible="False" />
+                                <Path Data="M 8,4.2 L 8,9.1 M 8,11.6 L 8,11.8"
+                                      Stroke="{StaticResource MutedBrush}" StrokeThickness="1.6"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" IsHitTestVisible="False" />
+                            </Grid>
+                        </StackPanel>
+                        <Grid Height="28" Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="6" />
+                                <ColumnDefinition Width="120" />
+                            </Grid.ColumnDefinitions>
+                            <Grid Grid.Column="0">
+                                <Button x:Name="BossSelectBtn" Height="28" Padding="10,0" FontSize="11.5" HorizontalContentAlignment="Stretch"
+                                        Click="BossSelectBtn_Click">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="BossSelectText" Grid.Column="0" Text="Select Boss..." VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        <Path Grid.Column="1" Width="8" Height="6" Stretch="None"
+                                              Data="M 0.5,1.2 L 4,4.7 L 7.5,1.2" Stroke="{StaticResource MutedBrush}" StrokeThickness="1.4"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                              Margin="6,1,0,0" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                                            <Path.RenderTransform>
+                                                <RotateTransform x:Name="BossChevronRotate" Angle="0" />
+                                            </Path.RenderTransform>
+                                        </Path>
+                                    </Grid>
+                                </Button>
+                                <Popup x:Name="BossPopup" PlacementTarget="{Binding ElementName=BossSelectBtn}" Placement="Bottom"
+                                       VerticalOffset="4" AllowsTransparency="True" StaysOpen="False"
+                                       Opened="BossPopup_Opened" Closed="BossPopup_Closed">
+                                    <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}"
+                                            BorderThickness="1" CornerRadius="6" Padding="6" Width="340" MaxHeight="340">
+                                        <DockPanel>
+                                            <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
+                                                <TextBox x:Name="BossSearchBox" Padding="8,5" FontSize="11.5"
+                                                         Background="{StaticResource RecessedBrush}" Foreground="{StaticResource TextBrush}"
+                                                         BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CaretBrush="{DynamicResource AccentBrush}"
+                                                         TextChanged="BossSearchBox_TextChanged" />
+                                                <TextBlock x:Name="BossSearchPlaceholder" Text="Search boss or location..." Foreground="{StaticResource MutedBrush}"
+                                                           FontSize="11.5" Margin="10,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" />
+                                            </Grid>
+                                            <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="275">
+                                                <StackPanel x:Name="BossPopupItems" />
+                                            </ScrollViewer>
+                                        </DockPanel>
+                                    </Border>
+                                </Popup>
+                            </Grid>
+                            <Button x:Name="RespawnBossBtn" Grid.Column="2" Height="28" Padding="10,0" Content="Respawn" FontSize="11.5" FontWeight="SemiBold"
+                                    ToolTip="Respawns the selected boss and resets its arena events and bonfire." Click="RespawnBoss_Click" />
+                        </Grid>
+                        <Grid Height="28">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="RespawnAllBossesBtn" Grid.Column="0" Height="28" Padding="10,0" Content="Respawn All Bosses" FontSize="11.5"
+                                    ToolTip="Resets all bosses in this game (click twice to confirm)." Click="RespawnAllBosses_Click" />
+                            <Button x:Name="BossReloadAreaBtn" Grid.Column="1" Height="28" Margin="6,0,0,0" Padding="10,0" FontSize="11" FontWeight="SemiBold"
+                                    Foreground="{DynamicResource AccentBrush}" BorderBrush="{DynamicResource AccentBrush}"
+                                    Visibility="Collapsed" ToolTip="Teleports to the last rested bonfire and reloads the area."
+                                    Click="BossReloadArea_Click" />
+                        </Grid>
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- TAB 3: PLAYER (Secondary) -->
+        <Border x:Name="PlayerTabPanel" Visibility="Collapsed" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="7" Padding="14,12" Margin="0,8,0,0">
+            <StackPanel>
+                <TextBlock Text="PLAYER &amp; SESSION" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" FontSize="11" Margin="0,0,0,10" />
+                <WrapPanel Orientation="Horizontal">
+                    <CheckBox x:Name="GodModeCheck" Width="236" Height="26" Content="God Mode" ToolTip="No Death &amp; No Damage — you stay immortal while still reacting to enemy hits." Click="GodModeCheck_Click" />
+                    <CheckBox x:Name="NoHitCheck" Width="236" Height="26" Content="No Hit" ToolTip="Disables hit detection — enemy attacks pass through without staggering or dealing damage." Click="NoHitCheck_Click" />
+                    <CheckBox x:Name="OneHitKillCheck" Width="236" Height="26" Content="One Hit Kill" Visibility="Collapsed" ToolTip="Player attacks kill enemies and bosses in a single hit." Click="OneHitKillCheck_Click" />
+                    <CheckBox x:Name="NoclipCheck" Width="236" Height="26" Content="Noclip" ToolTip="Disables gravity and collision so you can fly your character freely." Click="NoclipCheck_Click" />
+                    <CheckBox x:Name="InvisibleCheck" Width="236" Height="26" Content="Invisible (Silent + Hidden)" ToolTip="Silent + Hidden — enemies and bosses cannot see or hear you." Click="InvisibleCheck_Click" />
+                    <CheckBox x:Name="WarpAnywhereCheck" Width="236" Height="26" Content="Warp Anywhere" ToolTip="Allows opening the map and fast traveling during combat and inside dungeons." Click="WarpAnywhereCheck_Click" />
+                    <CheckBox x:Name="UnlockBonfiresCheck" Width="236" Height="26" Content="Unlock All Bonfires" Visibility="Collapsed" ToolTip="Temporarily unlocks Lordvessel warp and all warpable bonfires; uncheck to restore your original bonfire states." Click="UnlockBonfiresCheck_Click" />
+                    <CheckBox x:Name="UnlimitedAbilitiesCheck" Width="236" Height="26" Content="Unlimited Skills &amp; Ult" Visibility="Collapsed" ToolTip="Removes cooldowns for Character Skills and Ultimate Arts." Click="UnlimitedAbilitiesCheck_Click" />
+                    <CheckBox x:Name="InstantBossFightCheck" Width="236" Height="26" Content="Instant Boss Fight (Day 3)" ToolTip="Warps directly to the selected expedition's Day 3 Nightlord boss arena on launch." Click="InstantBossFightCheck_Click" />
+                    <CheckBox x:Name="UnlockEverdarksCheck" Width="236" Height="26" Content="Unlock All Expeditions" ToolTip="Unlocks all expeditions including the 8 Everdark Sovereign bosses in offline mode." Click="UnlockEverdarksCheck_Click" />
+                    <CheckBox x:Name="DisableDoubleClickCheck" Width="236" Height="26" Content="Disable Double Click" ToolTip="Disables mouse double-click input delay in DS2: SotFS." Click="DisableDoubleClickCheck_Click" />
+                </WrapPanel>
+                <Button x:Name="ReturnRoundtableBtn" Content="Return to Roundtable Hold" Margin="0,12,0,0" Click="ReturnRoundtable_Click" />
+                <Button x:Name="WarpLastBonfireBtn" Content="Warp to Last Bonfire" ToolTip="Teleports to the last rested bonfire and reloads the area." Margin="0,12,0,0" Click="WarpLastBonfire_Click" />
+                <Button x:Name="RestoreHumanFormBtn" Content="Restore Human Form" Visibility="Collapsed" ToolTip="Restores Body (Human) Form from Soul Form and lifts the Soul Form HP penalty." Margin="0,12,0,0" Click="RestoreHumanForm_Click" />
+
+                <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,10" />
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="116" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="52" />
+                        <ColumnDefinition Width="6" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="30" />
+                        <RowDefinition Height="30" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Noclip Speed" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
+                    <Slider x:Name="NoclipSpeedSlider" Grid.Row="0" Grid.Column="1" Minimum="0.5" Maximum="40" Value="10" ValueChanged="Slider_ValueChanged" />
+                    <TextBox x:Name="NoclipSpeedBox" Grid.Row="0" Grid.Column="3" Style="{StaticResource NumericBoxStyle}" Tag="NoclipSpeed" LostFocus="NumericBox_Commit" KeyDown="NumericBox_KeyDown" />
+                    <Button x:Name="ResetNoclipSpeedBtn" Grid.Row="0" Grid.Column="5" Content="Reset" Style="{StaticResource InlineResetButtonStyle}" ToolTip="Reset Noclip speed to default" Click="ResetNoclipSpeed_Click" />
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Field of View (FOV)" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
+                    <Slider x:Name="FovSlider" Grid.Row="1" Grid.Column="1" Minimum="20" Maximum="120" Value="48" ValueChanged="Slider_ValueChanged" />
+                    <TextBox x:Name="FovBox" Grid.Row="1" Grid.Column="3" Style="{StaticResource NumericBoxStyle}" Tag="Fov" LostFocus="NumericBox_Commit" KeyDown="NumericBox_KeyDown" />
+                    <Button x:Name="ResetFovBtn" Grid.Row="1" Grid.Column="5" Content="Reset" Style="{StaticResource InlineResetButtonStyle}" ToolTip="Reset FOV to game default" Click="ResetFov_Click" />
+                </Grid>
+
+                <StackPanel x:Name="PlayerCombatStatsSection" Visibility="Collapsed">
+                    <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,10" />
+                    <TextBlock Text="COMBAT &amp; STATS" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" FontSize="11" Margin="0,0,0,8" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="116" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="52" />
+                            <ColumnDefinition Width="6" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition x:Name="PlayerDamageRowDef" Height="Auto" />
+                            <RowDefinition x:Name="PlayerHpRowDef" Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock x:Name="PlayerDamageLabel" Grid.Row="0" Grid.Column="0" Text="Player Damage" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,7" Visibility="Collapsed" />
+                        <Slider x:Name="PlayerDamageSlider" Grid.Row="0" Grid.Column="1" Minimum="0.1" Maximum="10" Value="1" SmallChange="0.1" LargeChange="0.5" VerticalAlignment="Center" ValueChanged="Slider_ValueChanged" Visibility="Collapsed" />
+                        <TextBox x:Name="PlayerDamageBox" Grid.Row="0" Grid.Column="3" Style="{StaticResource NumericBoxStyle}" Tag="PlayerDamage" LostFocus="NumericBox_Commit" KeyDown="NumericBox_KeyDown" Visibility="Collapsed" />
+                        <Button x:Name="ResetPlayerDamageBtn" Grid.Row="0" Grid.Column="5" Content="Reset" Style="{StaticResource InlineResetButtonStyle}" ToolTip="Reset player damage multiplier to 1.0x" Click="ResetPlayerDamage_Click" Visibility="Collapsed" />
+
+                        <TextBlock x:Name="PlayerHpLabel" Grid.Row="1" Grid.Column="0" Text="Player HP (%)" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,7" Visibility="Collapsed" />
+                        <Slider x:Name="PlayerHpSlider" Grid.Row="1" Grid.Column="1" Minimum="1" Maximum="100" Value="100" SmallChange="1" LargeChange="10" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center" ValueChanged="PlayerHpSlider_ValueChanged" Visibility="Collapsed" />
+                        <TextBox x:Name="PlayerHpBox" Grid.Row="1" Grid.Column="3" Style="{StaticResource NumericBoxStyle}" Tag="PlayerHp" Text="100%" LostFocus="NumericBox_Commit" KeyDown="NumericBox_KeyDown" Visibility="Collapsed" />
+                        <Button x:Name="ResetPlayerHpBtn" Grid.Row="1" Grid.Column="5" Content="100%" Style="{StaticResource InlineResetButtonStyle}" ToolTip="Restore player HP to 100%" Click="ResetPlayerHp_Click" Visibility="Collapsed" />
+                    </Grid>
+                </StackPanel>
+
+                <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,10" />
+
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="SAVED POSITIONS" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" FontSize="11" VerticalAlignment="Center" />
+                    <CheckBox x:Name="IncludeStatsCheck" Grid.Column="1" Height="22" Content="Include Stats"
+                              ToolTip="Also saves and restores the player's current HP with each saved position."
+                              Click="IncludeStatsCheck_Click" />
+                </Grid>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="6" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="6" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="SavePos1Btn" Grid.Column="0" Content="Save Pos 1" Padding="6,5" FontSize="11.5" Click="SavePos1_Click" />
+                    <Button x:Name="RestorePos1Btn" Grid.Column="2" Content="Restore Pos 1" Padding="6,5" FontSize="11.5" Click="RestorePos1_Click" />
+                    <Button x:Name="SavePos2Btn" Grid.Column="4" Content="Save Pos 2" Padding="6,5" FontSize="11.5" Click="SavePos2_Click" />
+                    <Button x:Name="RestorePos2Btn" Grid.Column="6" Content="Restore Pos 2" Padding="6,5" FontSize="11.5" Click="RestorePos2_Click" />
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- TAB 3: VISUALS (Secondary) -->
+        <Border x:Name="VisualsTabPanel" Visibility="Collapsed" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="7" Padding="14,12" Margin="0,8,0,0">
+            <StackPanel>
+                <StackPanel x:Name="DebugOverlaysSection">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                        <TextBlock Text="DEBUG OVERLAYS" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" FontSize="11" VerticalAlignment="Center" />
+                        <Grid x:Name="Ds2LeWarnBadge" Style="{StaticResource InfoBadgeStyle}" Margin="6,0,0,0"
+                              Visibility="Collapsed"
+                              ToolTip="When using the Lighting Engine / Faraam Preset mod, an overlay approximation of hitboxes and ragdolls is displayed instead of native rendering. For accurate testing, use the base version of the game.">
+                            <Ellipse Width="16" Height="16" Fill="#141820" Stroke="#2C3342" StrokeThickness="1" IsHitTestVisible="False" />
+                            <Path Data="M 8,4.2 L 8,9.1 M 8,11.6 L 8,11.8"
+                                  Stroke="{StaticResource MutedBrush}" StrokeThickness="1.6"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" IsHitTestVisible="False" />
+                        </Grid>
+                        <Grid x:Name="BbOverlayWarnBadge" Style="{StaticResource InfoBadgeStyle}" Margin="6,0,0,0"
+                              Visibility="Collapsed"
+                              ToolTip="In Bloodborne, character collision capsules are simulated via an external 3D overlay (native debug rendering is stripped from the retail PS4 binary). Shapes are approximate and intended for visual reference.">
+                            <Ellipse Width="16" Height="16" Fill="#141820" Stroke="#2C3342" StrokeThickness="1" IsHitTestVisible="False" />
+                            <Path Data="M 8,4.2 L 8,9.1 M 8,11.6 L 8,11.8"
+                                  Stroke="{StaticResource MutedBrush}" StrokeThickness="1.6"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" IsHitTestVisible="False" />
+                        </Grid>
+                    </StackPanel>
+                    <WrapPanel Orientation="Horizontal">
+                        <CheckBox x:Name="DrawHitboxesCheck" Width="236" Height="26" Content="Show Hitboxes" ToolTip="Renders active attack hitboxes in-game." Click="DrawHitboxesCheck_Click" />
+                        <CheckBox x:Name="DrawRagdollCheck" Width="236" Height="26" Content="Show Ragdoll" ToolTip="Renders character and enemy ragdoll / hurtbox capsules." Click="DrawRagdollCheck_Click" />
+                        <CheckBox x:Name="DrawCollisionCheck" Width="236" Height="26" Content="Show Killplanes" Visibility="Collapsed" ToolTip="Renders hidden fall-death and out-of-bounds killplanes (death/teleport barriers)." Click="DrawCollisionCheck_Click" />
+                        <CheckBox x:Name="DrawGeometryCheck" Width="236" Height="26" Content="Show Geometry" Visibility="Collapsed" ToolTip="Renders wireframe map collision geometry (ground, walls, and obstacles)." Click="DrawGeometryCheck_Click" />
+                    </WrapPanel>
+                    <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,9" />
+                </StackPanel>
+
+                <!-- World Visibility -->
+                <TextBlock x:Name="HideWorldHeader" Text="HIDE WORLD ELEMENTS" Foreground="{StaticResource MutedBrush}" FontWeight="Bold" FontSize="10" Margin="0,0,0,6" />
+                <WrapPanel Orientation="Horizontal">
+                    <CheckBox x:Name="HideMapCheck" Width="236" Height="26" Content="Hide Map" ToolTip="Hides world map geometry." Click="HideMapCheck_Click" />
+                    <CheckBox x:Name="HideCharactersCheck" Width="236" Height="26" Content="Hide Characters" ToolTip="Hides player, NPC, and enemy models." Click="HideCharactersCheck_Click" />
+                    <CheckBox x:Name="HideSfxCheck" Width="236" Height="26" Content="Hide Effects" ToolTip="Hides particles, attack VFX, fire, and spell effects." Click="HideSfxCheck_Click" />
+                    <CheckBox x:Name="HideObjectsCheck" Width="236" Height="26" Content="Hide Objects" ToolTip="Hides props, furniture, barrels, ladders, and breakable objects." Click="HideObjectsCheck_Click" />
+                    <CheckBox x:Name="HideGrassCheck" Width="236" Height="26" Content="Hide Grass" Visibility="Collapsed" ToolTip="Hides grass and ground vegetation." Click="HideGrassCheck_Click" />
+                    <CheckBox x:Name="HideExtraObjectsCheck" Width="236" Height="26" Content="Hide Extra Objects" Visibility="Collapsed" ToolTip="Hides distant terrain LODs, foliage, decals, and secondary world props." Click="HideExtraObjectsCheck_Click" />
+                </WrapPanel>
+
+                <!-- Post-Processing & Display -->
+                <StackPanel x:Name="PostProcessSection" Visibility="Collapsed">
+                    <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,9" />
+                    <TextBlock Text="POST-PROCESSING &amp; DISPLAY" Foreground="{StaticResource MutedBrush}" FontWeight="Bold" FontSize="10" Margin="0,0,0,6" />
+                    <WrapPanel Orientation="Horizontal">
+                        <StackPanel x:Name="HideHudPanel" Width="236" Height="26" Orientation="Horizontal" VerticalAlignment="Center">
+                            <CheckBox x:Name="HideHudCheck" Content="Hide HUD" VerticalAlignment="Center" ToolTip="Toggles in-game HUD visibility." Click="HideHudCheck_Click" />
+                            <Grid x:Name="BbHudWarnBadge" Style="{StaticResource InfoBadgeStyle}" Margin="6,0,0,0"
+                                  Visibility="Collapsed"
+                                  ToolTip="In Bloodborne (Supermedo), hiding the HUD temporarily disables FSR/DLSS/TAA upscaling and anti-aliasing because the upscaler hooks the UI render pass.">
+                                <Ellipse Width="16" Height="16" Fill="#141820" Stroke="#2C3342" StrokeThickness="1" IsHitTestVisible="False" />
+                                <Path Data="M 8,4.2 L 8,9.1 M 8,11.6 L 8,11.8"
+                                      Stroke="{StaticResource MutedBrush}" StrokeThickness="1.6"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" IsHitTestVisible="False" />
+                            </Grid>
+                        </StackPanel>
+                        <CheckBox x:Name="NoBlackBarsCheck" Width="236" Height="26" Content="Remove Black Bars (UW)" ToolTip="Removes pillarbox/letterbox black bars on ultrawide and custom aspect ratios." Click="NoBlackBarsCheck_Click" />
+                        <CheckBox x:Name="NoVignetteCheck" Width="236" Height="26" Content="Remove Vignette" ToolTip="Removes dark edge vignette overlay." Click="NoVignetteCheck_Click" />
+                        <CheckBox x:Name="NoBlurCheck" Width="236" Height="26" Content="Remove Blur" ToolTip="Disables Motion Blur and radial blur VFX effects." Click="NoBlurCheck_Click" />
+                        <StackPanel x:Name="NoCaPanel" MinWidth="236" Height="26" Orientation="Horizontal" VerticalAlignment="Center">
+                            <CheckBox x:Name="NoCaCheck" Content="Remove Chromatic Aberration" VerticalAlignment="Center" ToolTip="Disables RGB edge fringing post-process." Click="NoCaCheck_Click" />
+                            <Grid x:Name="NoCaWarnBadge" Style="{StaticResource InfoBadgeStyle}" Margin="6,0,0,0"
+                                  Visibility="Collapsed"
+                                  ToolTip="In Elden Ring: Nightreign, this change takes effect after restarting the game.">
+                                <Ellipse Width="16" Height="16" Fill="#141820" Stroke="#2C3342" StrokeThickness="1" IsHitTestVisible="False" />
+                                <Path Data="M 8,4.2 L 8,9.1 M 8,11.6 L 8,11.8"
+                                      Stroke="{StaticResource MutedBrush}" StrokeThickness="1.6"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" IsHitTestVisible="False" />
+                            </Grid>
+                        </StackPanel>
+                        <CheckBox x:Name="HigherLodsCheck" Width="236" Height="26" Content="Higher LODs" ToolTip="Increases distant detail and animation distance." Click="HigherLodsCheck_Click" />
+                        <CheckBox x:Name="BlockModHotkeysCheck" Width="236" Height="26" Content="Block Mod Hotkeys" Visibility="Collapsed" ToolTip="Blocks DS2 Lighting Engine / Faraam Preset hotkeys (F1, F2, etc.) while MeoTool is running so they don't conflict with MeoTool binds." Click="BlockModHotkeysCheck_Click" />
+                        <StackPanel x:Name="UnlockFpsPanel" Width="236" Height="26" Orientation="Horizontal" VerticalAlignment="Center">
+                            <CheckBox x:Name="UnlockFpsCheck" Content="Unlock FPS" VerticalAlignment="Center" Click="UnlockFpsCheck_Click" />
+                            <Grid x:Name="UnlockFpsWarnBadge" Style="{StaticResource InfoBadgeStyle}" Margin="6,0,0,0"
+                                  ToolTip="Using FPS unlock for accurate testing or normal playthroughs is strongly discouraged: this option is not supported by the game engine and often breaks frame data and timings.">
+                                <Ellipse Width="16" Height="16" Fill="#141820" Stroke="#2C3342" StrokeThickness="1" IsHitTestVisible="False" />
+                                <Path Data="M 8,4.2 L 8,9.1 M 8,11.6 L 8,11.8"
+                                      Stroke="{StaticResource MutedBrush}" StrokeThickness="1.6"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" IsHitTestVisible="False" />
+                            </Grid>
+                        </StackPanel>
+                    </WrapPanel>
+                </StackPanel>
+
+                <!-- Time of Day & Sun Direction (Elden Ring) -->
+                <StackPanel x:Name="TimeOfDaySection" Visibility="Collapsed">
+                    <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,9" />
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="TIME OF DAY &amp; SUN DIRECTION" Foreground="{StaticResource MutedBrush}" FontWeight="Bold" FontSize="10" VerticalAlignment="Center" />
+                        <CheckBox x:Name="FreezeTimeCheck" Grid.Column="1" Content="Freeze Time" FontSize="11.5" Click="FreezeTimeCheck_Click" />
+                    </Grid>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="90" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="48" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="Sun / Time" Foreground="{StaticResource MutedBrush}" FontSize="11.5" VerticalAlignment="Center" />
+                        <Slider x:Name="TimeOfDaySlider" Grid.Column="1" Minimum="0" Maximum="23.95" Value="12" ValueChanged="Slider_ValueChanged" />
+                        <TextBlock x:Name="TimeOfDayText" Grid.Column="3" Text="12:00" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                    </Grid>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="6" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="6" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="6" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="TimeDawnBtn" Grid.Column="0" Content="Dawn" Padding="4,4" FontSize="11" Tag="6.0" Click="TimePreset_Click" />
+                        <Button x:Name="TimeNoonBtn" Grid.Column="2" Content="Noon" Padding="4,4" FontSize="11" Tag="12.0" Click="TimePreset_Click" />
+                        <Button x:Name="TimeSunsetBtn" Grid.Column="4" Content="Sunset" Padding="4,4" FontSize="11" Tag="18.5" Click="TimePreset_Click" />
+                        <Button x:Name="TimeNightBtn" Grid.Column="6" Content="Night" Padding="4,4" FontSize="11" Tag="0.0" Click="TimePreset_Click" />
+                    </Grid>
+                    <Grid x:Name="WeatherRow" Margin="0,9,0,0" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="90" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="6" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="Weather" Foreground="{StaticResource MutedBrush}" FontSize="11.5" VerticalAlignment="Center" />
+                        <Grid Grid.Column="1">
+                            <Button x:Name="WeatherMenuBtn" Padding="10,4" FontSize="11.5" HorizontalContentAlignment="Stretch"
+                                    ToolTip="Select in-game weather preset (applies immediately)." Click="WeatherMenuBtn_Click">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="WeatherCurrentText" Grid.Column="0" Text="Default" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <Path Grid.Column="1" Width="8" Height="6" Stretch="None"
+                                          Data="M 0.5,1.2 L 4,4.7 L 7.5,1.2" Stroke="{StaticResource MutedBrush}" StrokeThickness="1.4"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                          Margin="6,1,0,0" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                                        <Path.RenderTransform>
+                                            <RotateTransform x:Name="WeatherChevronRotate" Angle="0" />
+                                        </Path.RenderTransform>
+                                    </Path>
+                                </Grid>
+                            </Button>
+                            <Popup x:Name="WeatherPopup" PlacementTarget="{Binding ElementName=WeatherMenuBtn}" Placement="Bottom"
+                                   VerticalOffset="4" AllowsTransparency="True" StaysOpen="False"
+                                   Opened="WeatherPopup_Opened" Closed="WeatherPopup_Closed">
+                                <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}"
+                                        BorderThickness="1" CornerRadius="6" Padding="4" MinWidth="220">
+                                    <StackPanel x:Name="WeatherPopupItems" />
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <Button x:Name="WeatherResetBtn" Grid.Column="3" Content="Default" Padding="8,4" FontSize="11" ToolTip="Reset weather to area default" Click="WeatherReset_Click" />
+                    </Grid>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- TAB 5: HOTKEYS (Redesigned) -->
+        <Border x:Name="HotkeysTabPanel" Visibility="Collapsed" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="7" Padding="14,12" Margin="0,8,0,0">
+            <StackPanel>
+                <!-- Header: Title + Segmented Scope Switch + Reset -->
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                        <TextBlock Text="HOTKEYS &amp; KEYBINDS" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" FontSize="11" />
+                        <TextBlock Text="Click to bind · Esc or Right-Click to clear" Foreground="{StaticResource MutedBrush}" FontSize="10" Margin="0,1,0,0" />
+                    </StackPanel>
+
+                    <!-- Segmented Scope Switch: This Game / All Games -->
+                    <Border Grid.Column="1" Background="{StaticResource RecessedBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="2" VerticalAlignment="Center"
+                            ToolTip="Choose whether new or reset binds apply only to the current game or to all 8 games at once.">
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="ScopeThisGameBtn" Content="This Game" Padding="8,3" FontSize="10.5" FontWeight="SemiBold" Click="ScopeThisGame_Click" />
+                            <Button x:Name="ScopeAllGamesBtn" Content="All Games" Padding="8,3" FontSize="10.5" FontWeight="SemiBold" Margin="2,0,0,0" Click="ScopeAllGames_Click" />
+                        </StackPanel>
+                    </Border>
+
+                    <Button Grid.Column="3" Content="Reset" Padding="9,4" FontSize="11" VerticalAlignment="Center" ToolTip="Reset hotkeys (and movement keys in Movement tab) according to the selected scope." Click="ResetHotkeys_Click" />
+                </Grid>
+
+                <CheckBox x:Name="HotkeysRequireFocusCheck" Content="Game Focus Only" FontSize="11.5" Margin="0,0,0,8"
+                          ToolTip="Only trigger hotkeys when the game window is focused (prevents accidental triggers while Alt-Tabbed or minimized)."
+                          Click="HotkeysRequireFocusCheck_Click" />
+
+                <!-- Category Filter Pills -->
+                <UniformGrid x:Name="HkCatGrid" Columns="6" Margin="0,0,0,9">
+                    <Button x:Name="HkCatAllBtn" Content="All" Padding="2,4" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,4,0" Tag="ALL" Click="SelectHotkeyCategory_Click" />
+                    <Button x:Name="HkCatCameraBtn" Content="Camera" Padding="2,4" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,4,0" Tag="CAMERA" Click="SelectHotkeyCategory_Click" />
+                    <Button x:Name="HkCatEnemyBtn" Content="Enemy" Padding="2,4" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,4,0" Tag="ENEMY CONTROL" Click="SelectHotkeyCategory_Click" />
+                    <Button x:Name="HkCatPlayerBtn" Content="Player" Padding="2,4" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,4,0" Tag="PLAYER &amp; SESSION" Click="SelectHotkeyCategory_Click" />
+                    <Button x:Name="HkCatVisualsBtn" Content="Visuals" Padding="2,4" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,4,0" Tag="VISUALS" Click="SelectHotkeyCategory_Click" />
+                    <Button x:Name="HkCatMoveBtn" Content="Movement" Padding="2,4" FontSize="10.5" FontWeight="SemiBold" Tag="MOVEMENT" Click="SelectHotkeyCategory_Click" />
+                </UniformGrid>
+
+                <!-- Bind Cards List (Custom Borderless Scroll Host) -->
+                <Grid x:Name="HotkeysScrollHost" Background="{StaticResource CardBrush}" PreviewMouseWheel="HotkeysScroll_MouseWheel">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid x:Name="HotkeysViewport" Grid.Column="0" Margin="0,0,6,0" ClipToBounds="True" Background="{StaticResource CardBrush}" SizeChanged="HotkeysViewport_SizeChanged">
+                        <Canvas Background="{StaticResource CardBrush}">
+                            <StackPanel x:Name="HotkeysContainer" Background="{StaticResource CardBrush}" Width="{Binding ActualWidth, ElementName=HotkeysViewport}" SizeChanged="HotkeysViewport_SizeChanged">
+                                <StackPanel.RenderTransform>
+                                    <TranslateTransform x:Name="HotkeysScrollTransform" />
+                                </StackPanel.RenderTransform>
+                            </StackPanel>
+                        </Canvas>
+                    </Grid>
+                    <!-- External CardBrush mask drawn ABOVE the clipped viewport to cover 1px DWM/ClipToBounds bleed-through -->
+                    <Border Grid.Column="0" BorderBrush="{StaticResource CardBrush}" BorderThickness="3" Margin="-1,-1,5,-1" IsHitTestVisible="False" SnapsToDevicePixels="True" />
+                    <Grid x:Name="HotkeysScrollTrack" Grid.Column="1" Width="6" Background="{StaticResource CardBrush}" Visibility="Collapsed" MouseLeftButtonDown="HotkeysTrack_MouseDown">
+                        <Border x:Name="HotkeysScrollThumb" Width="5" Height="40" HorizontalAlignment="Right" VerticalAlignment="Top" Background="#252B38" CornerRadius="2.5" Cursor="Hand"
+                                MouseLeftButtonDown="HotkeysThumb_MouseDown" MouseMove="HotkeysThumb_MouseMove" MouseLeftButtonUp="HotkeysThumb_MouseUp" />
+                    </Grid>
+                </Grid>
+
+                <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,8,0,6" />
+                <TextBlock Text="Controller: LS Move · RS Look · LT/RT Height · LB/RB Tilt · R3 Reset · A/L3 Boost"
+                           Foreground="{StaticResource MutedBrush}"
+                           FontSize="10" />
+            </StackPanel>
+        </Border>
+
+        <!-- Shared Footer -->
+        <Border Background="{StaticResource RecessedBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="7" Padding="14,7" Margin="0,8,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="6" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="6" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Grid.ColumnSpan="5" Orientation="Horizontal" VerticalAlignment="Center">
+                    <CheckBox x:Name="SkipIntroCheck" Content="Skip Intros" FontSize="11.5" Margin="0,0,10,0" ToolTip="Skips startup publisher logos on game launch." Click="SkipIntroCheck_Click" />
+                    <CheckBox x:Name="FasterMenuCheck" Content="Faster Menu" FontSize="11.5" Margin="0,0,10,0" Visibility="Collapsed" ToolTip="Speeds up DS2: SotFS main menu transitions." Click="FasterMenuCheck_Click" />
+                    <CheckBox x:Name="AlwaysOnTopCheck" Content="Always On Top" FontSize="11.5" Margin="0,0,10,0" ToolTip="Keeps MeoTool window above the game and other apps." Click="AlwaysOnTopCheck_Click" />
+                    <CheckBox x:Name="BorderlessWindowCheck" Content="Borderless Window" FontSize="11.5" Visibility="Collapsed" ToolTip="Removes window borders and stretches the game to fullscreen." Click="BorderlessWindowCheck_Click" />
+                </StackPanel>
+                <Button x:Name="ResetGameDefaultsBtn" Grid.Column="6" Content="Reset Defaults" Padding="6,5" FontSize="11.5" VerticalAlignment="Center" ToolTip="Resets all settings and binds for the selected game." Click="ResetGameDefaults_Click" />
+            </Grid>
+        </Border>
+    </StackPanel>
+    <!-- Quick Feature Search Overlay (Ctrl+F7) -->
+    <Grid x:Name="SearchOverlay" Visibility="Collapsed" Panel.ZIndex="90" Background="#B807090D" MouseLeftButtonDown="SearchBackdrop_Click">
+        <Border Width="472" VerticalAlignment="Top" Margin="0,36,0,0"
+                Background="{StaticResource CardBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1"
+                CornerRadius="8" Padding="10" MouseLeftButtonDown="SearchCard_MouseDown">
+            <StackPanel>
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid Grid.Column="0">
+                        <TextBox x:Name="SearchInputBox" Height="30" Style="{StaticResource SearchBoxStyle}"
+                                 TextChanged="SearchInputBox_TextChanged"
+                                 PreviewKeyDown="SearchInputBox_PreviewKeyDown" />
+                        <Canvas Width="13" Height="13" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="9,0,0,0" IsHitTestVisible="False">
+                            <Ellipse Width="8.2" Height="8.2" Canvas.Left="1" Canvas.Top="1" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.6" />
+                            <Line X1="8.0" Y1="8.0" X2="11.8" Y2="11.8" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                        </Canvas>
+                        <TextBlock x:Name="SearchPlaceholder" Text="Search features... (EN / RU)"
+                                   FontSize="12" Foreground="{StaticResource MutedBrush}"
+                                   VerticalAlignment="Center" HorizontalAlignment="Left" Margin="33,0,0,0" IsHitTestVisible="False" />
+                    </Grid>
+                    <Button Grid.Column="1" Content="✕" Width="28" Height="30" Padding="0" Margin="6,0,0,0" FontSize="11"
+                            Click="SearchCloseBtn_Click" />
+                </Grid>
+
+                <ScrollViewer x:Name="SearchResultsScroll" MaxHeight="286" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="SearchResultsPanel" />
+                </ScrollViewer>
+
+                <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,8,0,6" />
+                <TextBlock x:Name="SearchHintText" Text="Enter: Run / Open · Shift+Enter: Go to tab · Esc: Close"
+                           Foreground="{StaticResource MutedBrush}" FontSize="10" />
+            </StackPanel>
+        </Border>
+    </Grid>
+
+    <Canvas x:Name="EasterOverlayCanvas" IsHitTestVisible="False" Panel.ZIndex="99" />
+    </Grid>
+</Window>
