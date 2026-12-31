@@ -17,12 +17,6 @@
 > [!NOTE]
 > Every feature across all 8 supported titles has been **thoroughly tested and verified in-game** for stability, visual quality, and overlay compatibility.
 
-<div align="center">
-
-<img src="docs/media/interface.png" alt="MeoTool Interface" width="440" />
-
-</div>
-
 ## Supported Soulsborne Games & PC Ports
 
 <table width="100%">
