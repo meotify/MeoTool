@@ -132,9 +132,9 @@ public static class GameLauncher
             if (profile.IsDesPortEngine)
                 return LaunchDemonsSouls(openLauncherOnly: false);
 
-            if (profile.Id == "dsr")
+            if (profile.Id == "dsr" || profile.Id == "ds2_sotfs")
             {
-                // DS: Remastered has no EAC, but uses SteamStub DRM which silently exits if spawned directly from an elevated process
+                // DSR and DS2: SotFS have no EAC; launching via Steam avoids SteamStub / modded-DLL immediate exits.
                 Process.Start(new ProcessStartInfo
                 {
                     FileName = $"steam://rungameid/{profile.SteamAppId}",

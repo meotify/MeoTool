@@ -21,9 +21,11 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Image Source="Assets/soulcam.png" Width="20" Height="20" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,7,0" />
+                        <Border x:Name="AppLogoBorder" Width="20" Height="20" CornerRadius="4" Margin="0,0,7,0" ClipToBounds="True" MouseLeftButtonDown="AppLogo_Click">
+                            <Image x:Name="AppLogoImage" Source="Assets/soulcam.png" Width="20" Height="20" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                        </Border>
                         <TextBlock Text="MeoTool" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
-                        <TextBlock x:Name="VersionText" Text="v1.0.1" FontSize="10.5" Foreground="{StaticResource MutedBrush}" Margin="6,2,0,0" VerticalAlignment="Center" />
+                        <TextBlock x:Name="VersionText" Text="v1.0.2" FontSize="10.5" Foreground="{StaticResource MutedBrush}" Margin="6,2,0,0" VerticalAlignment="Center" />
                         <Button x:Name="UpdateBannerBtn" Padding="7,2" Margin="8,0,0,0" FontSize="10" Visibility="Collapsed"
                                 Foreground="{DynamicResource AccentBrush}" BorderBrush="{DynamicResource AccentBrush}"
                                 Click="UpdateBannerBtn_Click" />
@@ -935,34 +937,43 @@
         <!-- TAB 5: HOTKEYS (Redesigned) -->
         <Border x:Name="HotkeysTabPanel" Visibility="Collapsed" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="7" Padding="14,12" Margin="0,8,0,0">
             <StackPanel>
-                <!-- Header: Title + Segmented Scope Switch + Reset -->
-                <Grid Margin="0,0,0,10">
+                <!-- Header Row 1: Title + Scope Sub-Tabs (matches Camera & Enemy tabs) -->
+                <Grid Margin="0,0,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="236" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="HOTKEYS &amp; KEYBINDS" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" FontSize="11" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"
+                                ToolTip="Choose whether new or reset binds apply only to the current game or to all 8 games at once.">
+                        <Button x:Name="ScopeThisGameBtn" Style="{StaticResource NavTabButtonStyle}" Content="This Game" Padding="0,1,0,4" Margin="0,0,14,0" FontSize="11" FontWeight="SemiBold" Click="ScopeThisGame_Click" />
+                        <Button x:Name="ScopeAllGamesBtn" Style="{StaticResource NavTabButtonStyle}" Content="All Games" Padding="0,1,0,4" FontSize="11" FontWeight="SemiBold" Click="ScopeAllGames_Click" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- Header Row 2: Hint + Reset -->
+                <Grid Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="8" />
-                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                        <TextBlock Text="HOTKEYS &amp; KEYBINDS" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" FontSize="11" />
-                        <TextBlock Text="Click to bind · Esc or Right-Click to clear" Foreground="{StaticResource MutedBrush}" FontSize="10" Margin="0,1,0,0" />
-                    </StackPanel>
-
-                    <!-- Segmented Scope Switch: This Game / All Games -->
-                    <Border Grid.Column="1" Background="{StaticResource RecessedBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="2" VerticalAlignment="Center"
-                            ToolTip="Choose whether new or reset binds apply only to the current game or to all 8 games at once.">
-                        <StackPanel Orientation="Horizontal">
-                            <Button x:Name="ScopeThisGameBtn" Content="This Game" Padding="8,3" FontSize="10.5" FontWeight="SemiBold" Click="ScopeThisGame_Click" />
-                            <Button x:Name="ScopeAllGamesBtn" Content="All Games" Padding="8,3" FontSize="10.5" FontWeight="SemiBold" Margin="2,0,0,0" Click="ScopeAllGames_Click" />
-                        </StackPanel>
-                    </Border>
-
-                    <Button Grid.Column="3" Content="Reset" Padding="9,4" FontSize="11" VerticalAlignment="Center" ToolTip="Reset hotkeys (and movement keys in Movement tab) according to the selected scope." Click="ResetHotkeys_Click" />
+                    <TextBlock Grid.Column="0" Text="Click to bind · Esc or Right-Click to clear" Foreground="{StaticResource MutedBrush}" FontSize="10.5" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Content="Reset" Padding="10,3" FontSize="11" VerticalAlignment="Center" ToolTip="Reset hotkeys (and movement keys in Movement tab) according to the selected scope." Click="ResetHotkeys_Click" />
                 </Grid>
 
-                <CheckBox x:Name="HotkeysRequireFocusCheck" Content="Game Focus Only" FontSize="11.5" Margin="0,0,0,8"
-                          ToolTip="Only trigger hotkeys when the game window is focused (prevents accidental triggers while Alt-Tabbed or minimized)."
-                          Click="HotkeysRequireFocusCheck_Click" />
+                <!-- Options Row -->
+                <Grid Margin="0,0,0,9">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="236" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <CheckBox x:Name="HotkeysRequireFocusCheck" Grid.Column="0" Content="Game Focus Only" FontSize="11.5"
+                              ToolTip="Only trigger hotkeys when the game window is focused (prevents accidental triggers while Alt-Tabbed or minimized)."
+                              Click="HotkeysRequireFocusCheck_Click" />
+                    <CheckBox x:Name="BlockGameHotkeyInputsCheck" Grid.Column="1" Content="Block Game Inputs" FontSize="11.5"
+                              ToolTip="Swallow key presses bound to MeoTool hotkeys so the game does not also trigger its own action on the same key."
+                              Click="BlockGameHotkeyInputsCheck_Click" />
+                </Grid>
 
                 <!-- Category Filter Pills -->
                 <UniformGrid x:Name="HkCatGrid" Columns="6" Margin="0,0,0,9">

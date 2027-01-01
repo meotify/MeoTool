@@ -179,7 +179,7 @@
 <summary><strong>Secondary & Quality-of-Life Features</strong> (click to expand)</summary>
 
 - **Built-in Game Launcher**: One-click offline / EAC-safe game launch for Steam titles plus direct launch for Supermedo and Regaliant. Launches games unelevated so **Steam Overlay**, **NVIDIA App**, and **MSI Afterburner / RTSS** keep working properly.
-- **Flexible Hotkey System**: Per-game or shared hotkeys across all games, full keyboard & mouse rebinding, and `Game Focus Only` (enabled by default so hotkeys never trigger while alt-tabbed).
+- **Flexible Hotkey System**: Per-game or shared hotkeys across all games, full keyboard rebinding, `Game Focus Only` (enabled by default so hotkeys never trigger while alt-tabbed), and `Block Game Inputs` (swallow bound keys so the game doesn't trigger its own actions).
 - **Command Palette (`Ctrl+F7`)**: Instant fuzzy search to toggle any feature or action without leaving the keyboard.
 - **QoL Tweaks**: `Borderless Window`, `Skip Intros`, `Faster Menu`, `Disable Double Click` *(DS2)*, `Always On Top`, automatic update checks, and multi-language interface (**English**, **Russian**, **Ukrainian**).
 
@@ -193,15 +193,16 @@
 4. Default hotkeys: `F1` Noclip · `F2` Free Cam · `F3` Freeze World · `F4` Game Speed · `F5` Cam → Player · `F6` Player → Cam.
 
 > [!IMPORTANT]
-> Always use **MeoTool** in **Offline Mode** (especially in Elden Ring, Nightreign, and Dark Souls titles with anti-cheat). MeoTool is strictly for single-player photography, video production, and offline testing.
+> Always use **MeoTool** in **Offline Mode** (especially in Elden Ring, Nightreign, and Dark Souls titles with anti-cheat). MeoTool is strictly for single-player photography, video production, and offline testing. In Dark Souls II: SotFS, MeoTool also automatically redirects the login server host to `0.0.0.0` on attach as an extra anti-ban safeguard.
 
 ## Credits & Acknowledgments
 
-All code in **MeoTool** was **written from scratch**. However, a large amount of technical research, engine knowledge, and memory references would not have been possible without the work of the Soulsborne modding community:
+All C# application code, hooks, and UI in **MeoTool** were **written from scratch**. For Dark Souls II: SotFS debug rendering, MeoTool bundles the community `DrawScholar.dll` (`SilkyDll`) overlay library. A large amount of technical research, engine knowledge, and memory references would also not have been possible without the work of the Soulsborne modding community:
 
 - **[TarnishedTool](https://github.com/borgCode/TarnishedTool)** by *borgCode*
 - **[Dark Souls: Remastered — Debug Menu](https://www.nexusmods.com/darksoulsremastered/mods/266)** by *horkrux*
 - **[DebugManager v2.0](https://github.com/LordRadai/DebugManager-v2.0-Release)** by *LordRadai*
+- **DrawScholar (`SilkyDll`)** — Dark Souls II: SotFS debug drawing library
 - **[Bloodborne PC](https://github.com/Supermedo/bloodborne_pc)** by *Supermedo*
 - **[Regaliant (Demon's Souls PC)](https://github.com/SulphurS16/Regaliant)** by *SulphurS16*
 

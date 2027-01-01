@@ -57,10 +57,13 @@ public sealed class CameraInputController : NativeWindow, IDisposable
     private struct MsLlHookStruct { public int X, Y; public uint MouseData, Flags, Time; public IntPtr DwExtraInfo; }
 
     [StructLayout(LayoutKind.Sequential)]
+    private struct MouseInput { public int Dx, Dy; public uint MouseData, DwFlags, Time; public IntPtr DwExtraInfo; }
+
+    [StructLayout(LayoutKind.Sequential)]
     private struct KeyboardInput { public ushort WVk, WScan; public uint DwFlags, Time; public IntPtr DwExtraInfo; }
 
     [StructLayout(LayoutKind.Explicit)]
-    private struct InputUnion { [FieldOffset(0)] public KeyboardInput Ki; [FieldOffset(0)] public RawMouse Pad; }
+    private struct InputUnion { [FieldOffset(0)] public MouseInput Mi; [FieldOffset(0)] public KeyboardInput Ki; }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct WinInput { public uint Type; public InputUnion U; }
@@ -113,6 +116,7 @@ public sealed class CameraInputController : NativeWindow, IDisposable
     private bool _wasDollyPauseKeyDown;
     private bool _wasDollyRestartKeyDown;
     private volatile bool _noclipActive;
+    private volatile bool _keysSyncedForActivation;
     private nint _ds2NoclipTargetAddr;
     private nint _syncNoclipVelAddr;
     private Vector3 _ds2NoclipPos;
@@ -179,7 +183,9 @@ public sealed class CameraInputController : NativeWindow, IDisposable
     public void SetFreeCamActive(bool active)
     {
         _freeCamActive = active;
+        _hasLivePose = false;
         if (active) _resyncFreeCam = true;
+        else PathEngine.Stop();
         UpdateLoopState();
     }
 
@@ -264,6 +270,15 @@ public sealed class CameraInputController : NativeWindow, IDisposable
         _syncNoclipVelAddr = velAddr;
     }
 
+    public void ResetNoclipState()
+    {
+        _hasDesNoclipPos = false;
+        _hasBbNoclipPos = false;
+        _hasDs2NoclipPos = false;
+        _ds2NoclipTargetAddr = 0;
+        _syncNoclipVelAddr = 0;
+    }
+
     public void StopAll()
     {
         PathEngine.Stop();
@@ -272,6 +287,8 @@ public sealed class CameraInputController : NativeWindow, IDisposable
         _camLookAtTarget = false;
         _targetCamActive = false;
         _noclipActive = false;
+        _hasLivePose = false;
+        ResetNoclipState();
         UpdateLoopState();
     }
 
@@ -313,7 +330,15 @@ public sealed class CameraInputController : NativeWindow, IDisposable
             }
         }
         if (releases != null && releases.Count > 0)
-            SendInput((uint)releases.Count, releases.ToArray(), Marshal.SizeOf<WinInput>());
+        {
+            uint sent = SendInput((uint)releases.Count, releases.ToArray(), Marshal.SizeOf<WinInput>());
+            if (sent > 0)
+                _keysSyncedForActivation = true;
+        }
+        else if (releaseInGame)
+        {
+            _keysSyncedForActivation = true;
+        }
     }
 
     private void UpdateLoopState()
@@ -322,7 +347,10 @@ public sealed class CameraInputController : NativeWindow, IDisposable
         if (shouldRun && !_running)
         {
             EnsureRawInputRegistered();
-            SyncHeldMovementKeys();
+            if (_keysSyncedForActivation)
+                _keysSyncedForActivation = false;
+            else
+                SyncHeldMovementKeys();
             Interlocked.Exchange(ref _accumDx, 0);
             Interlocked.Exchange(ref _accumDy, 0);
             Interlocked.Exchange(ref _accumWheel, 0);
@@ -397,13 +425,7 @@ public sealed class CameraInputController : NativeWindow, IDisposable
         return CallNextHookEx(_mouseHook, nCode, wParam, lParam);
     }
 
-    private static int NormalizeVk(int vk) => vk switch
-    {
-        0xA0 or 0xA1 => 0x10,
-        0xA2 or 0xA3 => 0x11,
-        0xA4 or 0xA5 => 0x12,
-        _ => vk
-    };
+    private static int NormalizeVk(int vk) => Core.KeyFormatter.NormalizeVk(vk);
 
     private static bool IsMovementKey(int vk, GameSettings cfg) =>
         vk == cfg.KeyForward || vk == cfg.KeyBackward ||

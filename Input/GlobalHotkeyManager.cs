@@ -88,7 +88,7 @@ public sealed class GlobalHotkeyManager : IDisposable
         var map = new Dictionary<int, Action>(_bindings.Count);
         foreach (var (_, (getVk, callback)) in _bindings)
         {
-            int vk = getVk();
+            int vk = Core.KeyFormatter.NormalizeVk(getVk());
             if (vk != 0 && !map.ContainsKey(vk))
                 map[vk] = callback;
         }
@@ -121,7 +121,8 @@ public sealed class GlobalHotkeyManager : IDisposable
             if (isDown || isUp)
             {
                 var kb = Marshal.PtrToStructure<KbdLlHookStruct>(lParam);
-                int vk = (int)kb.VkCode;
+                int rawVk = (int)kb.VkCode;
+                int vk = Core.KeyFormatter.NormalizeVk(rawVk);
 
                 if (isUp)
                 {
@@ -131,7 +132,7 @@ public sealed class GlobalHotkeyManager : IDisposable
                 }
                 else if (_heldKeys.Add(vk))
                 {
-                    bool isAltKey = vk is VkMenu or VkLMenu or VkRMenu;
+                    bool isAltKey = vk == VkMenu;
                     bool altHeld = (kb.Flags & LlkhfAltdown) != 0 || (GetAsyncKeyState(VkMenu) & 0x8000) != 0;
                     bool winHeld = (GetAsyncKeyState(VkLWin) & 0x8000) != 0 || (GetAsyncKeyState(VkRWin) & 0x8000) != 0;
                     if ((altHeld && !isAltKey) || winHeld)

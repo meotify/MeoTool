@@ -244,6 +244,7 @@ public sealed class AppConfig
     [DataMember] public bool AutoCheckUpdates { get; set; } = true;
     [DataMember] public bool ApplyHotkeysToAllGames { get; set; } = false;
     [DataMember] public bool HotkeysRequireGameFocus { get; set; } = true;
+    [DataMember] public bool BlockGameHotkeyInputs { get; set; } = false;
     [DataMember] public string Language { get; set; } = "en";
 
     [OnDeserializing]
@@ -251,9 +252,11 @@ public sealed class AppConfig
     {
         HotkeysRequireGameFocus = true;
     }
+    private const int CurrentConfigVersion = 5;
+
     [DataMember] public string BloodborneLauncherDir { get; set; } = "";
     [DataMember] public string DemonsSoulsLauncherDir { get; set; } = "";
-    [DataMember] public int ConfigVersion { get; set; } = 4;
+    [DataMember] public int ConfigVersion { get; set; } = CurrentConfigVersion;
 
     [DataMember] public Dictionary<string, GameSettings> PerGame { get; set; } = new();
 
@@ -297,21 +300,53 @@ public sealed class AppConfig
             var ser = new DataContractJsonSerializer(typeof(AppConfig), JsonSettings);
             using var ms = new MemoryStream();
             ser.WriteObject(ms, this);
-            File.WriteAllBytes(ConfigPath, ms.ToArray());
+            string tmpPath = ConfigPath + ".tmp";
+            string bakPath = ConfigPath + ".bak";
+            File.WriteAllBytes(tmpPath, ms.ToArray());
+            if (File.Exists(ConfigPath))
+                File.Copy(ConfigPath, bakPath, overwrite: true);
+            File.Copy(tmpPath, ConfigPath, overwrite: true);
+            try { File.Delete(tmpPath); } catch { }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            App.LogError("AppConfig.Save", ex);
+        }
+    }
+
+    private static AppConfig? TryReadConfigFile(string path)
+    {
+        if (!File.Exists(path)) return null;
+        var ser = new DataContractJsonSerializer(typeof(AppConfig), JsonSettings);
+        using var ms = new MemoryStream(File.ReadAllBytes(path));
+        return ser.ReadObject(ms) as AppConfig;
     }
 
     private static AppConfig Load()
     {
-        try
+        string? path = File.Exists(ConfigPath) ? ConfigPath : LegacyConfigPaths.FirstOrDefault(File.Exists);
+        AppConfig? cfg = null;
+        if (path != null)
         {
-            string? path = File.Exists(ConfigPath) ? ConfigPath : LegacyConfigPaths.FirstOrDefault(File.Exists);
-            if (path != null)
+            try
             {
-                var ser = new DataContractJsonSerializer(typeof(AppConfig), JsonSettings);
-                using var ms = new MemoryStream(File.ReadAllBytes(path));
-                if (ser.ReadObject(ms) is AppConfig cfg)
+                cfg = TryReadConfigFile(path);
+            }
+            catch (Exception ex)
+            {
+                App.LogError("AppConfig.Load", ex);
+                try { File.Copy(path, path + ".corrupt", overwrite: true); } catch { }
+            }
+        }
+        if (cfg == null && File.Exists(ConfigPath + ".bak"))
+        {
+            try { cfg = TryReadConfigFile(ConfigPath + ".bak"); }
+            catch (Exception ex) { App.LogError("AppConfig.LoadBackup", ex); }
+        }
+        if (cfg != null)
+        {
+            try
+            {
                 {
                     cfg.PerGame ??= new();
                     if (cfg.ConfigVersion < 1)
@@ -349,18 +384,21 @@ public sealed class AppConfig
                         cfg.ConfigVersion = 4;
                         cfg.Save();
                     }
-                    if (cfg.ConfigVersion < 5)
+                    if (cfg.ConfigVersion < CurrentConfigVersion)
                     {
                         foreach (var gs in cfg.PerGame.Values)
                             gs.SavedNoBlur = true;
-                        cfg.ConfigVersion = 5;
+                        cfg.ConfigVersion = CurrentConfigVersion;
                         cfg.Save();
                     }
                     return cfg;
                 }
             }
+            catch (Exception ex)
+            {
+                App.LogError("AppConfig.Migrate", ex);
+            }
         }
-        catch { }
         return new AppConfig();
     }
 }

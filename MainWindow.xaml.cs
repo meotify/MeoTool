@@ -43,6 +43,15 @@ public partial class MainWindow : Window
     private bool _isDraggingHotkeysThumb;
     private double _thumbDragStartY;
     private double _thumbDragStartOffset;
+    private string? _tempStatusText;
+    private long _tempStatusUntilTicks;
+
+    private void ShowTempStatus(string msg, int durationMs = 3000)
+    {
+        _tempStatusText = msg;
+        _tempStatusUntilTicks = Environment.TickCount + durationMs;
+        SetText(StatusText, msg);
+    }
     private readonly Dictionary<string, TextBox> _hotkeyBoxes = new();
     private readonly List<(string Group, string Id, string Label, Action? Callback, Func<GameSettings, int> GetVk, Action<GameSettings, int> SetVk, Func<bool>? IsSupported)> _hotkeyDefs = new();
 
@@ -56,6 +65,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        App.ActiveEngine = _engine;
+        TryRollLogoEasterEgg();
 
         var cfg = AppConfig.Current;
         Topmost = cfg.AlwaysOnTop;
@@ -63,6 +74,7 @@ public partial class MainWindow : Window
         SkipIntroCheck.IsChecked = cfg.SkipIntroLogos;
         AutoUpdateCheck.IsChecked = cfg.AutoCheckUpdates;
         HotkeysRequireFocusCheck.IsChecked = cfg.HotkeysRequireGameFocus;
+        BlockGameHotkeyInputsCheck.IsChecked = cfg.BlockGameHotkeyInputs;
         VersionText.Text = UpdateService.CurrentVersionDisplay;
         Loaded += (_, _) => _ = CheckForUpdatesIfEnabledAsync();
 
@@ -85,7 +97,9 @@ public partial class MainWindow : Window
         }
         _hotkeys.RegisterCtrlChord(0x76, ToggleSearchOverlay); // Ctrl + F7
         _hotkeys.CanTriggerHotkey = () => !AppConfig.Current.HotkeysRequireGameFocus || _engine.IsGameForeground();
-        _hotkeys.ShouldSwallowKey = _ => _engine.ActiveProfile.IsDesPortEngine && _engine.IsGameForeground();
+        _hotkeys.ShouldSwallowKey = _ =>
+            (AppConfig.Current.BlockGameHotkeyInputs || _engine.ActiveProfile.IsDesPortEngine) &&
+            _engine.IsGameForeground();
         _hotkeys.Start();
 
         _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
@@ -326,15 +340,24 @@ public partial class MainWindow : Window
         bool isDes = _engine.ActiveProfile.IsDesPortEngine;
         bool isNonSteam = isBb || isDes;
         string waitName = isBb ? "Bloodborne" : isDes ? "Demon's Souls" : _engine.ActiveProfile.DisplayName;
-        SetText(StatusText, loaded
+        string defaultStatus = loaded
             ? Loc.T("Attached — In-Game")
             : attached
                 ? Loc.T("Attached — Menu / Loading")
-                : (Loc.IsRu
-                    ? $"Ожидание {waitName}..."
-                    : Loc.IsUk
-                        ? $"Очікування {waitName}..."
-                        : $"Waiting for {waitName}..."));
+                : _engine.IsAttachAccessDenied
+                    ? Loc.T("Access denied — run MeoTool as Administrator")
+                    : (Loc.IsRu
+                        ? $"Ожидание {waitName}..."
+                        : Loc.IsUk
+                            ? $"Очікування {waitName}..."
+                            : $"Waiting for {waitName}...");
+        if (_tempStatusText != null && (Environment.TickCount - _tempStatusUntilTicks) < 0)
+            SetText(StatusText, _tempStatusText);
+        else
+        {
+            _tempStatusText = null;
+            SetText(StatusText, defaultStatus);
+        }
 
         SetText(GamepadText, _engine.IsGamepadConnected
             ? Loc.T("KB + Mouse + Gamepad")
@@ -484,14 +507,14 @@ public partial class MainWindow : Window
         string pos1Tip = pos1 == null
             ? Loc.T("No position saved in Slot 1 yet.")
             : (pos1.Hp.HasValue
-                ? $"X: {pos1.Position.X:0.1}  Y: {pos1.Position.Y:0.1}  Z: {pos1.Position.Z:0.1}  |  HP: {pos1.Hp.Value}"
-                : $"X: {pos1.Position.X:0.1}  Y: {pos1.Position.Y:0.1}  Z: {pos1.Position.Z:0.1}");
+                ? $"X: {pos1.Position.X:0.0}  Y: {pos1.Position.Y:0.0}  Z: {pos1.Position.Z:0.0}  |  HP: {pos1.Hp.Value}"
+                : $"X: {pos1.Position.X:0.0}  Y: {pos1.Position.Y:0.0}  Z: {pos1.Position.Z:0.0}");
         if (!Equals(RestorePos1Btn.ToolTip, pos1Tip)) RestorePos1Btn.ToolTip = pos1Tip;
         string pos2Tip = pos2 == null
             ? Loc.T("No position saved in Slot 2 yet.")
             : (pos2.Hp.HasValue
-                ? $"X: {pos2.Position.X:0.1}  Y: {pos2.Position.Y:0.1}  Z: {pos2.Position.Z:0.1}  |  HP: {pos2.Hp.Value}"
-                : $"X: {pos2.Position.X:0.1}  Y: {pos2.Position.Y:0.1}  Z: {pos2.Position.Z:0.1}");
+                ? $"X: {pos2.Position.X:0.0}  Y: {pos2.Position.Y:0.0}  Z: {pos2.Position.Z:0.0}  |  HP: {pos2.Hp.Value}"
+                : $"X: {pos2.Position.X:0.0}  Y: {pos2.Position.Y:0.0}  Z: {pos2.Position.Z:0.0}");
         if (!Equals(RestorePos2Btn.ToolTip, pos2Tip)) RestorePos2Btn.ToolTip = pos2Tip;
         string warpTip = Loc.T(isEr
             ? "Teleports to the last rested Site of Grace and reloads the area."
@@ -1063,7 +1086,7 @@ public partial class MainWindow : Window
         if (!ok)
             MessageBox.Show(this, msg, "MeoTool", MessageBoxButton.OK, MessageBoxImage.Warning);
         else
-            SetText(StatusText, msg);
+            ShowTempStatus(msg);
     }
 
     private void LaunchGame_Click(object sender, RoutedEventArgs e)
@@ -1072,7 +1095,7 @@ public partial class MainWindow : Window
         if (!ok)
             MessageBox.Show(this, msg, "MeoTool", MessageBoxButton.OK, MessageBoxImage.Warning);
         else
-            StatusText.Text = msg;
+            ShowTempStatus(msg);
     }
 
     private void FreeCamCheck_Click(object sender, RoutedEventArgs e) =>
@@ -1350,7 +1373,100 @@ public partial class MainWindow : Window
         _engine.ToggleRememberFreeCamPos(RememberFreeCamPosCheck.IsChecked == true);
 
     private static System.Windows.Media.Imaging.BitmapImage? _tryaskaImg;
+    private System.Windows.Media.Imaging.BitmapImage? _rareLogoImg;
     private static readonly Random _easterRng = new();
+    private static readonly string[] RareLogoUris =
+    [
+        "pack://application:,,,/Assets/cat_logo_1.jpg",
+        "pack://application:,,,/Assets/cat_logo_2.jpg",
+        "pack://application:,,,/Assets/cat_logo_3.jpg"
+    ];
+
+    private void TryRollLogoEasterEgg()
+    {
+        if (_easterRng.Next(100) != 0) return;
+        try
+        {
+            var bmp = new System.Windows.Media.Imaging.BitmapImage();
+            bmp.BeginInit();
+            bmp.UriSource = new Uri(RareLogoUris[_easterRng.Next(RareLogoUris.Length)], UriKind.Absolute);
+            bmp.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+            bmp.EndInit();
+            bmp.Freeze();
+            _rareLogoImg = bmp;
+            AppLogoImage.Source = bmp;
+            AppLogoBorder.Cursor = System.Windows.Input.Cursors.Hand;
+        }
+        catch { }
+    }
+
+    private void AppLogo_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (_rareLogoImg == null || EasterOverlayCanvas == null) return;
+        try
+        {
+            var pt = e.GetPosition(EasterOverlayCanvas);
+            const double imgW = 108;
+            const double imgH = 108;
+
+            var brush = new ImageBrush(_rareLogoImg)
+            {
+                Stretch = Stretch.UniformToFill,
+                Opacity = 0
+            };
+            var rect = new System.Windows.Shapes.Rectangle
+            {
+                Width = imgW,
+                Height = imgH,
+                RadiusX = 8,
+                RadiusY = 8,
+                Fill = brush,
+                IsHitTestVisible = false,
+                RenderTransformOrigin = new System.Windows.Point(0.5, 0.5)
+            };
+            RenderOptions.SetBitmapScalingMode(rect, BitmapScalingMode.HighQuality);
+
+            double left = Compat.Clamp(pt.X - 10, 8, Math.Max(8, EasterOverlayCanvas.ActualWidth - imgW - 8));
+            double top = Math.Max(8, pt.Y + 6);
+            System.Windows.Controls.Canvas.SetLeft(rect, left);
+            System.Windows.Controls.Canvas.SetTop(rect, top);
+
+            double driftX = 22.0 + _easterRng.NextDouble() * 28.0;
+            double driftY = 34.0 + _easterRng.NextDouble() * 22.0;
+            double endAngle = (_easterRng.Next(2) == 0 ? -1.0 : 1.0) * (6.0 + _easterRng.NextDouble() * 8.0);
+
+            var rt = new RotateTransform(0);
+            var tt = new TranslateTransform(0, -4);
+            var tg = new TransformGroup();
+            tg.Children.Add(rt);
+            tg.Children.Add(tt);
+            rect.RenderTransform = tg;
+            EasterOverlayCanvas.Children.Add(rect);
+
+            var dur = TimeSpan.FromMilliseconds(1050);
+            var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+
+            var moveY = new System.Windows.Media.Animation.DoubleAnimation { From = -4, To = driftY, Duration = dur, EasingFunction = ease };
+            var moveX = new System.Windows.Media.Animation.DoubleAnimation { From = 0, To = driftX, Duration = dur, EasingFunction = ease };
+            var rotAnim = new System.Windows.Media.Animation.DoubleAnimation { From = 0, To = endAngle, Duration = dur, EasingFunction = ease };
+
+            var fadeAnim = new System.Windows.Media.Animation.DoubleAnimationUsingKeyFrames
+            {
+                FillBehavior = System.Windows.Media.Animation.FillBehavior.HoldEnd
+            };
+            fadeAnim.KeyFrames.Add(new System.Windows.Media.Animation.LinearDoubleKeyFrame(0.0, System.Windows.Media.Animation.KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            fadeAnim.KeyFrames.Add(new System.Windows.Media.Animation.LinearDoubleKeyFrame(1.0, System.Windows.Media.Animation.KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(110))));
+            fadeAnim.KeyFrames.Add(new System.Windows.Media.Animation.LinearDoubleKeyFrame(0.95, System.Windows.Media.Animation.KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(580))));
+            fadeAnim.KeyFrames.Add(new System.Windows.Media.Animation.LinearDoubleKeyFrame(0.0, System.Windows.Media.Animation.KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(1050))));
+            fadeAnim.Completed += (_, _) => EasterOverlayCanvas.Children.Remove(rect);
+
+            tt.BeginAnimation(TranslateTransform.YProperty, moveY);
+            tt.BeginAnimation(TranslateTransform.XProperty, moveX);
+            rt.BeginAnimation(RotateTransform.AngleProperty, rotAnim);
+            brush.BeginAnimation(Brush.OpacityProperty, fadeAnim);
+        }
+        catch { }
+    }
 
     private void ShakeEaster_Click(object sender, MouseButtonEventArgs e)
     {
@@ -1837,6 +1953,12 @@ public partial class MainWindow : Window
         AppConfig.Current.Save();
     }
 
+    private void BlockGameHotkeyInputsCheck_Click(object sender, RoutedEventArgs e)
+    {
+        AppConfig.Current.BlockGameHotkeyInputs = BlockGameHotkeyInputsCheck.IsChecked == true;
+        AppConfig.Current.Save();
+    }
+
     private void SkipIntroCheck_Click(object sender, RoutedEventArgs e)
     {
         bool enabled = SkipIntroCheck.IsChecked == true;
@@ -2084,7 +2206,7 @@ public partial class MainWindow : Window
         Add("CAMERA", "FovZoomOut", "FOV Zoom Out (+5°)", () => { _engine.AdjustFov(5f); SyncSlidersFromConfig(); });
 
         // Enemy Control
-        Add("ENEMY CONTROL", "TargetHook", "Track Lock-On", () => { if (_engine.SupportsEnemyTab) { _engine.Target.ToggleTargetHook(!_engine.Target.IsTargetHookEnabled); RefreshUiState(); } }, () => _engine.SupportsEnemyTab);
+        Add("ENEMY CONTROL", "TargetHook", "Track Lock-On", () => { if (_engine.SupportsEnemyTab) _engine.ToggleTargetHook(!_engine.IsTargetHookDesired); }, () => _engine.SupportsEnemyTab);
         Add("ENEMY CONTROL", "TargetFreezeHp", "Freeze Target HP", () => { if (_engine.SupportsEnemyTab) { _engine.Target.ToggleFreezeHp(!_engine.Target.IsFreezeHpEnabled); RefreshUiState(); } }, () => _engine.SupportsEnemyTab);
         Add("ENEMY CONTROL", "TargetKill", "Kill Target", () => { if (_engine.SupportsEnemyTab) _engine.Target.KillTarget(); }, () => _engine.SupportsEnemyTab);
         Add("ENEMY CONTROL", "TargetHp1", "Target HP → 1", () => { if (_engine.SupportsEnemyTab) _engine.Target.SetHp(1); }, () => _engine.SupportsEnemyTab);
@@ -2358,9 +2480,16 @@ public partial class MainWindow : Window
             btn.Foreground = active ? text : muted;
         }
 
+        void StyleSub(System.Windows.Controls.Button btn, bool active)
+        {
+            btn.BorderBrush = active ? accent : System.Windows.Media.Brushes.Transparent;
+            btn.Background = System.Windows.Media.Brushes.Transparent;
+            btn.Foreground = active ? text : muted;
+        }
+
         bool allGames = AppConfig.Current.ApplyHotkeysToAllGames;
-        StylePill(ScopeThisGameBtn, !allGames);
-        StylePill(ScopeAllGamesBtn, allGames);
+        StyleSub(ScopeThisGameBtn, !allGames);
+        StyleSub(ScopeAllGamesBtn, allGames);
 
         bool showEnemyCat = allGames || _engine.SupportsEnemyTab;
         bool showVisualsCat = allGames || _engine.SupportsVisualsTab;
@@ -2463,7 +2592,20 @@ public partial class MainWindow : Window
         {
             int vk = KeyFormatter.KeyToVk(key);
             if (vk != 0)
-                AppConfig.Current.ApplyBindUpdate(GameProfile.All.Select(p => p.Id), gs => def.SetVk(gs, vk));
+            {
+                AppConfig.Current.ApplyBindUpdate(GameProfile.All.Select(p => p.Id), gs =>
+                {
+                    if (def.Group != "MOVEMENT")
+                    {
+                        foreach (var other in _hotkeyDefs)
+                        {
+                            if (other.Group != "MOVEMENT" && other.Id != def.Id && KeyFormatter.NormalizeVk(other.GetVk(gs)) == vk)
+                                other.SetVk(gs, 0);
+                        }
+                    }
+                    def.SetVk(gs, vk);
+                });
+            }
         }
 
         Keyboard.ClearFocus();
@@ -2477,7 +2619,15 @@ public partial class MainWindow : Window
         else if (_activeHotkeyCategory == "ALL")
             AppConfig.Current.ApplyBindUpdate(GameProfile.All.Select(p => p.Id), gs => { gs.ResetHotkeys(); gs.ResetMovementKeys(); });
         else
-            AppConfig.Current.ApplyBindUpdate(GameProfile.All.Select(p => p.Id), gs => gs.ResetHotkeys());
+        {
+            var defaults = new GameSettings();
+            var catDefs = _hotkeyDefs.Where(d => d.Group == _activeHotkeyCategory).ToList();
+            AppConfig.Current.ApplyBindUpdate(GameProfile.All.Select(p => p.Id), gs =>
+            {
+                foreach (var d in catDefs)
+                    d.SetVk(gs, d.GetVk(defaults));
+            });
+        }
 
         RefreshHotkeyBoxes();
     }
@@ -2635,6 +2785,7 @@ public partial class MainWindow : Window
             new("Game Focus Only", "hotkeys minimized background focus фокус свёрнута хоткеи бинды только в окне игры", SectionTab.Hotkeys, false, null, null, () => true, () => AppConfig.Current.HotkeysRequireGameFocus, () => { AppConfig.Current.HotkeysRequireGameFocus = !AppConfig.Current.HotkeysRequireGameFocus; HotkeysRequireFocusCheck.IsChecked = AppConfig.Current.HotkeysRequireGameFocus; AppConfig.Current.Save(); }),
             new("Auto-update", "update github release автообновление автопроверка обновлений", SectionTab.Camera, false, null, null, () => true, () => AppConfig.Current.AutoCheckUpdates, () => { bool v = !AppConfig.Current.AutoCheckUpdates; AppConfig.Current.AutoCheckUpdates = v; AppConfig.Current.Save(); AutoUpdateCheck.IsChecked = v; }),
             new("Borderless Window", "fullscreen window окно без рамок", SectionTab.Camera, false, null, () => _engine.SupportsBorderlessWindow, () => true, () => _engine.IsBorderlessWindowEnabled, () => _engine.ToggleBorderlessWindow(!_engine.IsBorderlessWindowEnabled)),
+            new("Block Game Inputs", "hotkeys swallow block game keys input блокировать ввод клавиши хоткеи бинды", SectionTab.Hotkeys, false, null, null, null, () => AppConfig.Current.BlockGameHotkeyInputs, () => { AppConfig.Current.BlockGameHotkeyInputs = !AppConfig.Current.BlockGameHotkeyInputs; BlockGameHotkeyInputsCheck.IsChecked = AppConfig.Current.BlockGameHotkeyInputs; AppConfig.Current.Save(); }),
             new("Hotkeys", "keybinds binds хоткеи горячие клавиши бинды", SectionTab.Hotkeys, false, null, null, null, null, null),
         ];
 

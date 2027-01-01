@@ -129,6 +129,7 @@ public sealed class CameraEngine : IDisposable
     ];
 
     public bool IsAttached => _memory.IsAttached && _addresses.IsReady;
+    public bool IsAttachAccessDenied => !_memory.IsAttached && _memory.LastAttachAccessDenied;
     public bool IsGameLoaded => IsAttached && GetPlayerIns() != 0;
     public bool IsGameForeground()
     {
@@ -350,7 +351,7 @@ public sealed class CameraEngine : IDisposable
         IsOneHitKillEnabled = cfg.SavedOneHitKill;
         IsInvisibleEnabled = cfg.SavedInvisible;
         IsWarpAnywhereEnabled = cfg.SavedWarpAnywhere;
-        IsUnlockBonfiresEnabled = cfg.SavedUnlockBonfires;
+        IsUnlockBonfiresEnabled = _profile.Id == GameProfile.EldenRing.Id && cfg.SavedUnlockBonfires;
         IsIncludeStatsEnabled = cfg.SavedIncludeStats;
         IsGameSpeedEnabled = cfg.SavedGameSpeedEnabled;
         IsUnlockEverdarksEnabled = cfg.SavedUnlockEverdarks;
@@ -394,6 +395,7 @@ public sealed class CameraEngine : IDisposable
             if (IsDisableDoubleClickEnabled && SupportsDisableDoubleClick) ApplyDisableDoubleClickMemory(true);
             if (IsDisableCamAutoRotateEnabled && SupportsDisableCamAutoRotate) ApplyDisableCamAutoRotateMemory(true);
             if (IsBlockModHotkeysEnabled && SupportsBlockModHotkeys) ApplyBlockModHotkeysMemory(true);
+            if (SupportsNoBlur) ApplyFreezeWorldPostProcess(IsFreezeWorldEnabled || Target.HasFrozenTargets);
             if (IsGameLoaded && IsTargetHookDesired && Target.SupportsTargetHook)
                 Target.ToggleTargetHook(true);
         }
@@ -410,6 +412,9 @@ public sealed class CameraEngine : IDisposable
         _profile = profile;
         _savedPositions[0] = null;
         _savedPositions[1] = null;
+        _savedAllowMoveBeforeAuto = null;
+        _input.PathEngine.ClearNodes();
+        _input.PathEngine.ClearSlots();
         Target.SetProfile(profile);
         LoadPersistedFlagsForProfile(profile.Id);
         StateChanged?.Invoke();
@@ -430,6 +435,7 @@ public sealed class CameraEngine : IDisposable
         _killplaneFilterCave = 0;
         _hideMapAutoEnabledByGeometry = false;
         _savedDsrBonfireFlags = null;
+        _savedDs2BonfireLevels = null;
         _origRagdollExtraPatches = null;
         _origCamAutoRotate = null;
         _origDs2CamAutoRotate = null;
@@ -468,6 +474,7 @@ public sealed class CameraEngine : IDisposable
         _ds2RagdollDistCave = 0;
         _ds2DrawBase = 0;
         _ds2DrawInjectedPid = 0;
+        _ds2CrashGuardCave = 0;
         _ds2ViewportCave = 0;
         _ds2DsvFilterCave = 0;
         _ds2DepthStateRecreated = false;
@@ -513,16 +520,16 @@ public sealed class CameraEngine : IDisposable
         if (_memory.IsAttached && _addresses.IsReady) return true;
 
         long now = Stopwatch.GetTimestamp() * 1000 / Stopwatch.Frequency;
-        if (now - _lastScanAttemptMs < 650) return false;
+        int scanIntervalMs = (!_memory.IsAttached && AppConfig.Current.SkipIntroLogos && _profile.FastNoLogoRva != 0) ? 150 : 650;
+        if (now - _lastScanAttemptMs < scanIntervalMs) return false;
         _lastScanAttemptMs = now;
 
         if (!_memory.IsAttached && !_memory.Attach(_profile.ProcessName, _profile.ExtraProcessNames, _profile.FixedCodeBase, _profile.FixedCodeSize))
             return false;
 
-        if (_profile.NeedsDsrDebugDrawHook && _memory.MainWindowHandle == IntPtr.Zero)
+        if ((_profile.NeedsDsrDebugDrawHook || _profile.Id == GameProfile.DarkSouls3.Id) && _memory.MainWindowHandle == IntPtr.Zero)
         {
-            // Wait until DS: Remastered finishes SteamStub/Arxan startup and creates its window
-            // before holding a handle or patching NoLogo/CamAutoRotate (prevents 0xC0000005 crashes).
+            // Wait until SteamStub/Arxan finishes startup and creates the game window before patching NoLogo/hooks.
             _memory.Detach();
             return false;
         }
@@ -609,6 +616,12 @@ public sealed class CameraEngine : IDisposable
         var dump = _memory.DumpModule();
         if (dump.Length == 0)
         {
+            if (_lastLoggedScanFailPid != _memory.ProcessId)
+            {
+                _lastLoggedScanFailPid = _memory.ProcessId;
+                App.LogError("TryAttachAndScan",
+                    new Exception($"DumpModule returned 0 bytes for {_profile.Id} (PID={_memory.ProcessId}, Base=0x{_memory.BaseAddress:X}, Size=0x{_memory.ModuleSize:X})"));
+            }
             _fastNoLogoPid = 0;
             _memory.Detach();
             return false;
@@ -720,7 +733,17 @@ public sealed class CameraEngine : IDisposable
             UnlockFpsPatchAddrs = _profile.UnlockFpsPatches.Select(p => _memory.FindPattern(dump, p.Pattern)).ToArray()
         };
 
-        if (!_addresses.IsReady) return false;
+        if (!_addresses.IsReady)
+        {
+            if (_lastLoggedScanFailPid != _memory.ProcessId)
+            {
+                _lastLoggedScanFailPid = _memory.ProcessId;
+                App.LogError("TryAttachAndScan",
+                    new Exception($"Scan incomplete for {_profile.Id} (PID={_memory.ProcessId}, Size=0x{_memory.ModuleSize:X}, WCM=0x{_addresses.WorldChrMan:X}, FA=0x{_addresses.FieldArea:X}, Path={_memory.AttachedProcessPath})"));
+            }
+            return false;
+        }
+        _lastLoggedScanFailPid = 0;
 
         CaptureOriginalBytes();
         Target.Configure(_profile, _addresses);
@@ -984,9 +1007,11 @@ public sealed class CameraEngine : IDisposable
         }
     }
 
+    private int _lastLoggedScanFailPid;
+
     private byte[]? CaptureIfUnpatched(nint addr, int len, byte[] patchedBytes)
     {
-        var cur = _memory.ReadBytes(addr, len);
+        if (!_memory.TryReadBytes(addr, len, out var cur) || cur.Length != len) return null;
         return cur.SequenceEqual(patchedBytes) ? null : cur;
     }
 
@@ -1006,6 +1031,9 @@ public sealed class CameraEngine : IDisposable
         if (IsBorderlessWindowEnabled && SupportsBorderlessWindow && (++_borderlessTickCounter % 10) == 0)
             BorderlessWindowHelper.Apply(_memory.ProcessId, true);
 
+        if (IsFreezeWorldEnabled && !IsFreeCamEnabled && !IsNoclipEnabled)
+            UpdateDs3CursorClip();
+
         bool loadedNow = GetPlayerIns() != 0;
         if (!loadedNow)
         {
@@ -1014,8 +1042,19 @@ public sealed class CameraEngine : IDisposable
                 _bossWarpStage = BossWarpStage.WaitingForExpedition;
                 StartExpeditionWarpLoop();
             }
+            if (_wasLoaded)
+            {
+                if (IsFreeCamEnabled) ToggleFreeCam(false);
+                if (IsNoclipEnabled) ToggleNoclip(false);
+                _input.ResetNoclipState();
+                Target.OnWorldUnloaded();
+                _savedDsrBonfireFlags = null;
+                _savedDs2BonfireLevels = null;
+                if (_profile.Id != GameProfile.EldenRing.Id && IsUnlockBonfiresEnabled)
+                    IsUnlockBonfiresEnabled = false;
+            }
             _hasActivatedFreeCamInSession = false;
-        _lastFreeCamKeyframe = null;
+            _lastFreeCamKeyframe = null;
             _wasLoaded = false;
             if (IsFreezeWorldEnabled) ToggleFreezeWorld(false);
         }
@@ -1076,7 +1115,7 @@ public sealed class CameraEngine : IDisposable
 
     public void ToggleFreeCam(bool enable)
     {
-        if (!IsGameLoaded) return;
+        if (enable ? !IsGameLoaded : !_memory.IsAttached) return;
         if (enable && IsNoclipEnabled) ToggleNoclip(false);
 
         if (_profile.IsDirectFollowCamFreeCam)
@@ -1124,6 +1163,7 @@ public sealed class CameraEngine : IDisposable
                 if (_addresses.FollowCamWrite2 != 0 && _origFollowCamWrite2 != null)
                     _memory.WriteBytes(_addresses.FollowCamWrite2, _origFollowCamWrite2, protect: true);
                 IsFreeCamEnabled = false;
+                ApplyFovMemory(AppConfig.Current.GetGame(_profile.Id).FovValue);
             }
             StateChanged?.Invoke();
             return;
@@ -1226,6 +1266,7 @@ public sealed class CameraEngine : IDisposable
             if (_addresses.EnableFreeCam != 0)
                 _memory.WriteBytes(_addresses.EnableFreeCam, _origEnableFreeCam ?? _profile.EnableFreeCamOriginal, protect: true);
             IsFreeCamEnabled = false;
+            ApplyFovMemory(AppConfig.Current.GetGame(_profile.Id).FovValue);
             UpdateDs2MotionBlurBypass();
         }
 
@@ -1303,7 +1344,7 @@ public sealed class CameraEngine : IDisposable
 
     public void ToggleNoclip(bool enable)
     {
-        if (!IsGameLoaded) return;
+        if (enable ? !IsGameLoaded : !_memory.IsAttached) return;
         if (enable && IsFreeCamEnabled) ToggleFreeCam(false);
 
         if (enable)
@@ -1978,7 +2019,7 @@ public sealed class CameraEngine : IDisposable
                 _memory.WriteBytes(_damageMultCave + dataWcmOff, BitConverter.GetBytes((long)_addresses.WorldChrMan), protect: true);
             }
 
-            _memory.WriteBytes(_damageMultCave + dataMultOff, BitConverter.GetBytes(IsOneHitKillEnabled ? 999999.0f : mult), protect: true);
+            _memory.WriteBytes(_damageMultCave + dataMultOff, BitConverter.GetBytes(IsOneHitKillEnabled ? 99999.0f : mult), protect: true);
 
             var jmpDes = new byte[patchLen];
             jmpDes[0] = 0xE9;
@@ -2038,7 +2079,7 @@ public sealed class CameraEngine : IDisposable
                 _memory.Write(_damageMultCave + dataWcmOff, _addresses.WorldChrMan);
             }
 
-            _memory.Write(_damageMultCave + dataMultOff, IsOneHitKillEnabled ? 999999.0f : mult);
+            _memory.Write(_damageMultCave + dataMultOff, IsOneHitKillEnabled ? 99999.0f : mult);
 
             var jmpBb = new byte[patchLen];
             jmpBb[0] = 0xE9;
@@ -2102,7 +2143,7 @@ public sealed class CameraEngine : IDisposable
                 _memory.Write(_damageMultCave + dataWcmOff, _addresses.WorldChrMan);
             }
 
-            _memory.Write(_damageMultCave + dataMultOff, IsOneHitKillEnabled ? 999999.0 : (double)mult);
+            _memory.Write(_damageMultCave + dataMultOff, IsOneHitKillEnabled ? 99999.0 : (double)mult);
 
             var jmp5 = new byte[patchLen];
             jmp5[0] = 0xE9;
@@ -2162,7 +2203,7 @@ public sealed class CameraEngine : IDisposable
                 _memory.Write(_damageMultCave + dataWcmOff, _addresses.WorldChrMan);
             }
 
-            _memory.Write(_damageMultCave + dataMultOff, IsOneHitKillEnabled ? 999999.0f : mult);
+            _memory.Write(_damageMultCave + dataMultOff, IsOneHitKillEnabled ? 99999.0f : mult);
 
             var jmpX = new byte[patchLen];
             jmpX[0] = 0xE9;
@@ -2240,7 +2281,7 @@ public sealed class CameraEngine : IDisposable
                 _memory.Write(_damageMultCave + dataWcmOff, _addresses.WorldChrMan);
             }
 
-            _memory.Write(_damageMultCave + dataMultOff, IsOneHitKillEnabled ? 999999.0f : mult);
+            _memory.Write(_damageMultCave + dataMultOff, IsOneHitKillEnabled ? 99999.0f : mult);
 
             var jmp8 = new byte[patchLen];
             jmp8[0] = 0xE9;
@@ -2505,10 +2546,14 @@ public sealed class CameraEngine : IDisposable
     public void ToggleUnlockBonfires(bool enable)
     {
         if (!_memory.IsAttached || !SupportsUnlockBonfires) return;
+        if (enable && !IsGameLoaded) return;
         ApplyUnlockBonfiresMemory(enable);
         IsUnlockBonfiresEnabled = enable;
-        AppConfig.Current.GetGame(_profile.Id).SavedUnlockBonfires = enable;
-        AppConfig.Current.Save();
+        if (_profile.Id == GameProfile.EldenRing.Id)
+        {
+            AppConfig.Current.GetGame(_profile.Id).SavedUnlockBonfires = enable;
+            AppConfig.Current.Save();
+        }
         StateChanged?.Invoke();
     }
 
@@ -2661,7 +2706,7 @@ public sealed class CameraEngine : IDisposable
             else if (_savedDsrBonfireFlags != null)
             {
                 foreach (var kv in _savedDsrBonfireFlags)
-                    WriteErEventFlag(kv.Key, kv.Value);
+                    if (!kv.Value) WriteErEventFlag(kv.Key, false);
                 _savedDsrBonfireFlags = null;
             }
             return;
@@ -2694,7 +2739,7 @@ public sealed class CameraEngine : IDisposable
             else if (_savedDsrBonfireFlags != null)
             {
                 foreach (var kv in _savedDsrBonfireFlags)
-                    WriteSprjEventFlag((uint)kv.Key, isDs3, kv.Value);
+                    if (!kv.Value) WriteSprjEventFlag((uint)kv.Key, isDs3, false);
                 _savedDsrBonfireFlags = null;
             }
             return;
@@ -2719,7 +2764,7 @@ public sealed class CameraEngine : IDisposable
         else if (_savedDsrBonfireFlags != null)
         {
             foreach (var kv in _savedDsrBonfireFlags)
-                WriteDsrEventFlag(kv.Key, kv.Value);
+                if (!kv.Value) WriteDsrEventFlag(kv.Key, false);
             _savedDsrBonfireFlags = null;
         }
     }
@@ -3203,7 +3248,7 @@ public sealed class CameraEngine : IDisposable
 
     private void ApplyGodModeMemory(bool enable)
     {
-        if (!IsGameLoaded) return;
+        if (enable ? !IsGameLoaded : !_memory.IsAttached) return;
         if (_profile.IsDesPortEngine)
         {
             byte val = enable ? (byte)1 : (byte)0;
@@ -3245,7 +3290,7 @@ public sealed class CameraEngine : IDisposable
 
     private void ApplyNoHitMemory(bool enable)
     {
-        if (!IsGameLoaded) return;
+        if (enable ? !IsGameLoaded : !_memory.IsAttached) return;
         if (_profile.IsDesPortEngine)
         {
             if (_profile.DesPlayerNoHitRva != 0)
@@ -3577,14 +3622,20 @@ public sealed class CameraEngine : IDisposable
         AppConfig.Current.Save();
         if (enable && SupportsGroupMask && !IsHideMapEnabled)
         {
-            ToggleHideMap(true);
+            IsHideMapEnabled = true;
+            ApplyHideMapMemory(true);
             _hideMapAutoEnabledByGeometry = true;
+            StateChanged?.Invoke();
         }
         else if (!enable && _hideMapAutoEnabledByGeometry)
         {
             _hideMapAutoEnabledByGeometry = false;
-            if (IsHideMapEnabled) ToggleHideMap(false);
-            else StateChanged?.Invoke();
+            if (IsHideMapEnabled)
+            {
+                IsHideMapEnabled = false;
+                ApplyHideMapMemory(false);
+            }
+            StateChanged?.Invoke();
         }
         else
         {
@@ -3927,12 +3978,14 @@ public sealed class CameraEngine : IDisposable
             if (flagIndex == 3)
             {
                 if (enable) InstallDs2RagdollFilters();
-                else RemoveDs2RagdollFilters();
+                else RemoveDs2RagdollDistanceFilter();
             }
 
             if (enable) InstallDs2ViewportFix();
 
             _ds2DrawView.Write(flagIndex, enable ? (byte)1 : (byte)0);
+            if (!enable && !IsDrawHitboxesEnabled && !IsDrawRagdollEnabled && !IsDrawCollisionEnabled && !IsDrawGeometryEnabled)
+                RemoveDs2RagdollFilters();
         }
         catch { }
     }
@@ -3962,7 +4015,7 @@ public sealed class CameraEngine : IDisposable
                 }
             }
             bool detected = hasCustomDxgi && hasD3d12;
-            _isDs2LightingEngine = detected;
+            if (detected) _isDs2LightingEngine = true;
             return detected;
         }
         catch { }
@@ -4336,8 +4389,8 @@ public sealed class CameraEngine : IDisposable
                     var skipFixups = new List<int>();
                     var storeFixups = new List<int>();
 
-                    // sub rsp, 0x78 (shadow [0..1F], savedDsv [20], pRes [28], D3D11_TEXTURE2D_DESC [30..67])
-                    fc.AddRange([0x48, 0x83, 0xEC, 0x78]);
+                    // sub rsp, 0x80 (16-byte aligned for D3D11 calls: shadow [0..1F], savedDsv [20], pRes [28], D3D11_TEXTURE2D_DESC [30..67])
+                    fc.AddRange([0x48, 0x81, 0xEC, 0x80, 0x00, 0x00, 0x00]);
                     // mov [rsp+0x20], rax; test rax, rax; jz skip
                     fc.AddRange([0x48, 0x89, 0x44, 0x24, 0x20, 0x48, 0x85, 0xC0, 0x0F, 0x84]); skipFixups.Add(fc.Count); fc.AddRange([0, 0, 0, 0]);
                     // mov rcx, swapSizeSlot; mov edx, [rcx]; test edx, edx; jz store
@@ -4364,8 +4417,8 @@ public sealed class CameraEngine : IDisposable
                     fc.AddRange([0x48, 0x89, 0x01]);
 
                     int skipOff = fc.Count;
-                    // add rsp, 0x78; jmp dsvHook + 7
-                    fc.AddRange([0x48, 0x83, 0xC4, 0x78]);
+                    // add rsp, 0x80; jmp dsvHook + 7
+                    fc.AddRange([0x48, 0x81, 0xC4, 0x80, 0x00, 0x00, 0x00]);
                     int jmpBackPos = fc.Count;
                     fc.AddRange([0xE9, 0, 0, 0, 0]);
 
@@ -4444,6 +4497,17 @@ public sealed class CameraEngine : IDisposable
         jmp7[5] = 0x90; jmp7[6] = 0x90;
         _memory.WriteBytes(hookAddr, jmp7, protect: true);
         _ds2CrashGuardCave = cave;
+    }
+
+    private void RemoveDs2RagdollDistanceFilter()
+    {
+        if (_ds2DrawBase != 0 && _ds2RagdollDistCave != 0)
+        {
+            _memory.WriteBytes(_ds2DrawBase + 0x1039B, [0x41, 0x0F, 0x10, 0x4D, 0xC4, 0x0F, 0x11, 0x4D, 0x40], protect: true);
+            Thread.Sleep(25);
+            _memory.FreeMemory(_ds2RagdollDistCave);
+            _ds2RagdollDistCave = 0;
+        }
     }
 
     private void RemoveDs2RagdollFilters()
@@ -4843,6 +4907,7 @@ public sealed class CameraEngine : IDisposable
     {
         var cfg = AppConfig.Current.GetGame(_profile.Id);
         cfg.FovValue = 0f;
+        AppConfig.Current.Save();
         if (_memory.IsAttached)
             SetTargetFovAnimated(_profile.DefaultFov);
         StateChanged?.Invoke();
@@ -4991,9 +5056,15 @@ public sealed class CameraEngine : IDisposable
     {
         if (!IsFreeCamEnabled) return;
         if (_input.PathEngine.IsPlaying)
+        {
             _input.PathEngine.Stop();
+            var savedFov = AppConfig.Current.GetGame(_profile.Id).FovValue;
+            ApplyFovMemory(savedFov);
+        }
         else
+        {
             _input.PathEngine.Start();
+        }
         StateChanged?.Invoke();
     }
 
@@ -5044,9 +5115,9 @@ public sealed class CameraEngine : IDisposable
             if (cur != 0) _savedHudType ??= cur;
             _memory.Write(hudAddr, (byte)0); // 0 = Off, 1 = On, 2 = Auto in Elden Ring
         }
-        else if (_savedHudType.HasValue)
+        else
         {
-            _memory.Write(hudAddr, _savedHudType.Value);
+            _memory.Write(hudAddr, _savedHudType ?? (byte)1);
             _savedHudType = null;
         }
     }
@@ -5112,6 +5183,8 @@ public sealed class CameraEngine : IDisposable
         ApplyFreeCamLockHooks(enable && IsFreeCamEnabled);
         if (enable && IsFreeCamEnabled && !IsCamFollowPlayerEnabled && !IsTargetCamEnabled)
             SetAutoAllowPlayerMove(false);
+        else if (!enable && !IsCamFollowPlayerEnabled && !IsTargetCamEnabled)
+            RestoreAutoAllowPlayerMove();
         else if (IsFreeCamEnabled && _profile.IsBbPortEngine)
             SetPlayerInputBlock(!IsAllowPlayerMovementEnabled);
         StateChanged?.Invoke();
@@ -6108,7 +6181,17 @@ public sealed class CameraEngine : IDisposable
         _memory.Write(wat + 0x08, packed);
     }
 
+    private readonly object _fovLock = new();
+
     private void ApplyFovMemory(float fovDegrees)
+    {
+        lock (_fovLock)
+        {
+            ApplyFovMemoryLocked(fovDegrees);
+        }
+    }
+
+    private void ApplyFovMemoryLocked(float fovDegrees)
     {
         if (!_memory.IsAttached) return;
         bool isDefault = fovDegrees <= 0f || MathF.Abs(fovDegrees - _profile.DefaultFov) < 0.05f;
@@ -6275,7 +6358,6 @@ public sealed class CameraEngine : IDisposable
         if (!_profile.IsDesPortEngine)
             _memory.FreeMemory(_fovCave);
         _currentFov = 0f;
-        _targetFov = 0f;
         _fovCave = 0;
     }
 
@@ -6525,7 +6607,10 @@ public sealed class CameraEngine : IDisposable
         {
             var dir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MeoTool");
             System.IO.Directory.CreateDirectory(dir);
-            System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "warp_debug.log"),
+            string logPath = System.IO.Path.Combine(dir, "warp_debug.log");
+            if (System.IO.File.Exists(logPath) && new System.IO.FileInfo(logPath).Length > 256 * 1024)
+                System.IO.File.WriteAllText(logPath, "");
+            System.IO.File.AppendAllText(logPath,
                 $"[{DateTime.Now:HH:mm:ss.fff}] {msg}{Environment.NewLine}");
         }
         catch { }
@@ -7435,6 +7520,8 @@ public sealed class CameraEngine : IDisposable
                 _memory.WriteBytes(_addresses.ChrDbgFlags + 0x0B, [0, 0, 0]);
             if (_ds2NoDamageCave != 0) ApplyDs2PlayerNoDamageHook(false);
             if (_ds2FasterMenuCave != 0) ApplyFasterMenuMemory(false);
+            if (IsDisableDoubleClickEnabled && SupportsDisableDoubleClick) ApplyDisableDoubleClickMemory(false);
+            if (IsBorderlessWindowEnabled && SupportsBorderlessWindow) BorderlessWindowHelper.Apply(_memory.ProcessId, false);
             if (_fovCave != 0 || AppConfig.Current.GetGame(_profile.Id).FovValue > 0f) ApplyFovMemory(0f);
             Target.Cleanup();
             UninstallDsrDebugDrawHooks();
@@ -7771,7 +7858,24 @@ public sealed class CameraEngine : IDisposable
 
     public void Dispose()
     {
+        if (ReferenceEquals(App.ActiveEngine, this)) App.ActiveEngine = null;
         CleanupActiveFeatures();
+        var ds2Ov = _ds2Overlay;
+        var bbOv = _bbOverlay;
+        _ds2Overlay = null;
+        _bbOverlay = null;
+        if (ds2Ov != null || bbOv != null)
+        {
+            var disp = System.Windows.Application.Current?.Dispatcher;
+            if (disp != null && !disp.HasShutdownStarted)
+            {
+                disp.BeginInvoke(() =>
+                {
+                    try { ds2Ov?.Stop(); ds2Ov?.Close(); } catch { }
+                    try { bbOv?.Stop(); bbOv?.Close(); } catch { }
+                });
+            }
+        }
         _ds2DrawView?.Dispose();
         _ds2DrawMmf?.Dispose();
         _input.Dispose();

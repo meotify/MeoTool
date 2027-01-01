@@ -55,9 +55,19 @@ public sealed class CameraPathEngine
             if (_nodes.Count == 0) return false;
             _nodes.RemoveAt(_nodes.Count - 1);
             _lutDirty = true;
-            if (_nodes.Count < 2) _isPlaying = false;
+            if (_nodes.Count < 2)
+            {
+                _isPlaying = false;
+                _isPaused = false;
+            }
             return true;
         }
+    }
+
+    public void ClearSlots()
+    {
+        lock (_sync)
+            Array.Clear(_savedSlots, 0, _savedSlots.Length);
     }
 
     public void ClearNodes()

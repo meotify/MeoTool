@@ -19,16 +19,17 @@ public static class KeyFormatter
         _ => KeyInterop.KeyFromVirtualKey(vk).ToString()
     };
 
+    public static int NormalizeVk(int vk) => vk switch
+    {
+        0xA0 or 0xA1 => 0x10, // LShift / RShift -> Shift
+        0xA2 or 0xA3 => 0x11, // LCtrl / RCtrl -> Ctrl
+        0xA4 or 0xA5 => 0x12, // LAlt / RAlt -> Alt
+        _ => vk
+    };
+
     public static int KeyToVk(Key key)
     {
         if (key == Key.System) return 0x12;
-        int vk = KeyInterop.VirtualKeyFromKey(key);
-        return vk switch
-        {
-            0xA0 or 0xA1 => 0x10,
-            0xA2 or 0xA3 => 0x11,
-            0xA4 or 0xA5 => 0x12,
-            _ => vk
-        };
+        return NormalizeVk(KeyInterop.VirtualKeyFromKey(key));
     }
 }

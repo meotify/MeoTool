@@ -66,8 +66,10 @@ public sealed class MemoryClient : IDisposable
     private Process? _process;
     private volatile bool _attached;
     private bool _isFixedBase;
+    private int _lastAttachFailPid;
 
     public bool IsAttached => _attached && _handle != IntPtr.Zero;
+    public bool LastAttachAccessDenied { get; private set; }
     public int ProcessId => _process?.Id ?? 0;
     public string? AttachedProcessPath { get; private set; }
     public IntPtr MainWindowHandle
@@ -88,8 +90,8 @@ public sealed class MemoryClient : IDisposable
         {
             if (WaitForSingleObject(_handle, 0) == 0 ||
                 !GetExitCodeProcess(_handle, out uint exitCode) || exitCode != StillActive ||
-                BaseAddress == 0 || (!_isFixedBase && Read<ushort>(BaseAddress) != 0x5A4D) ||
-                (_isFixedBase && ReadBytes(BaseAddress, 4).Length != 4))
+                BaseAddress == 0 || (!_isFixedBase && (!TryRead<ushort>(BaseAddress, out ushort mz) || mz != 0x5A4D)) ||
+                (_isFixedBase && !TryReadBytes(BaseAddress, 4, out _)))
             {
                 Detach();
                 return false;
@@ -106,6 +108,7 @@ public sealed class MemoryClient : IDisposable
     public bool Attach(string processName, string[]? extraProcessNames = null, nint fixedBase = 0, int fixedSize = 0)
     {
         Detach();
+        LastAttachAccessDenied = false;
 
         var procs = new List<Process>();
         procs.AddRange(Process.GetProcessesByName(processName));
@@ -132,15 +135,35 @@ public sealed class MemoryClient : IDisposable
             {
                 try
                 {
-                    if (proc.HasExited) continue;
-                    var mainMod = proc.MainModule;
-                    if (mainMod == null) continue;
-
                     var handle = OpenProcess(ProcessAllAccess, false, proc.Id);
-                    if (handle == IntPtr.Zero) continue;
+                    if (handle == IntPtr.Zero)
+                        handle = OpenProcess(0x0010043A, false, proc.Id); // VM_READ|VM_WRITE|VM_OPERATION|QUERY_INFO|CREATE_THREAD|SYNCHRONIZE
+                    if (handle == IntPtr.Zero)
+                    {
+                        int err = Marshal.GetLastWin32Error();
+                        if (err == 5) LastAttachAccessDenied = true;
+                        if (_lastAttachFailPid != proc.Id)
+                        {
+                            _lastAttachFailPid = proc.Id;
+                            App.LogError("MemoryClient.Attach", new Exception($"OpenProcess failed for {proc.ProcessName} (PID={proc.Id}, Win32Error={err})"));
+                        }
+                        continue;
+                    }
 
                     if (WaitForSingleObject(handle, 0) == 0 ||
                         !GetExitCodeProcess(handle, out uint exitCode) || exitCode != StillActive)
+                    {
+                        if (_lastAttachFailPid != proc.Id)
+                        {
+                            _lastAttachFailPid = proc.Id;
+                            App.LogInfo($"Attach skipped {proc.ProcessName} (PID={proc.Id}): process not active");
+                        }
+                        CloseHandle(handle);
+                        continue;
+                    }
+
+                    var mainMod = proc.MainModule;
+                    if (mainMod == null)
                     {
                         CloseHandle(handle);
                         continue;
@@ -168,10 +191,20 @@ public sealed class MemoryClient : IDisposable
                     BaseAddress = fixedBase != 0 ? fixedBase : mainMod.BaseAddress;
                     ModuleSize = fixedBase != 0 ? fixedSize : mainMod.ModuleMemorySize;
                     AttachedProcessPath = mainMod.FileName;
+                    LastAttachAccessDenied = false;
                     _attached = true;
                     return true;
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    if (ex is System.ComponentModel.Win32Exception w32 && w32.NativeErrorCode == 5)
+                        LastAttachAccessDenied = true;
+                    if (_lastAttachFailPid != proc.Id)
+                    {
+                        _lastAttachFailPid = proc.Id;
+                        App.LogError("MemoryClient.Attach.Exception", new Exception($"PID={proc.Id} Name={proc.ProcessName}: {ex.Message}", ex));
+                    }
+                }
             }
             return false;
         }
@@ -222,6 +255,31 @@ public sealed class MemoryClient : IDisposable
         var buffer = new byte[count];
         ReadBytesInto(address, buffer, count);
         return buffer;
+    }
+
+    public bool TryReadBytes(nint address, int count, out byte[] data)
+    {
+        data = new byte[count];
+        if (!ReadBytesInto(address, data, count))
+        {
+            data = [];
+            return false;
+        }
+        return true;
+    }
+
+    public bool TryRead<T>(nint address, out T value) where T : unmanaged
+    {
+        value = default;
+        if (!IsAttached || address == 0) return false;
+        T result = default;
+        unsafe
+        {
+            if (!ReadProcessMemory(_handle, address, (IntPtr)(&result), sizeof(T), out _))
+                return false;
+        }
+        value = result;
+        return true;
     }
 
     public T Read<T>(nint address) where T : unmanaged
@@ -454,23 +512,28 @@ public sealed class MemoryClient : IDisposable
         return VirtualAllocEx(_handle, IntPtr.Zero, (UIntPtr)size, 0x3000, PageExecuteReadWrite);
     }
 
+    [DllImport("kernel32.dll")]
+    private static extern bool GetExitCodeThread(IntPtr hThread, out uint lpExitCode);
+
     public bool AllocateAndExecute(byte[] code)
     {
         if (!IsAttached || code.Length == 0) return false;
         nint mem = Allocate(code.Length);
         if (mem == 0) return false;
+        bool finished = false;
         try
         {
-            WriteBytes(mem, code);
+            if (!WriteBytes(mem, code)) return false;
             IntPtr thread = CreateRemoteThread(_handle, IntPtr.Zero, UIntPtr.Zero, mem, IntPtr.Zero, 0, out _);
             if (thread == IntPtr.Zero) return false;
-            WaitForSingleObject(thread, 5000);
+            uint wait = WaitForSingleObject(thread, 5000);
             CloseHandle(thread);
-            return true;
+            finished = wait == 0; // WAIT_OBJECT_0
+            return finished;
         }
         finally
         {
-            FreeMemory(mem);
+            if (finished) FreeMemory(mem);
         }
     }
 
@@ -485,18 +548,22 @@ public sealed class MemoryClient : IDisposable
         byte[] pathBytes = System.Text.Encoding.Unicode.GetBytes(dllPath + "\0");
         nint remoteMem = Allocate(pathBytes.Length);
         if (remoteMem == 0) return false;
+        bool finished = false;
         try
         {
-            WriteBytes(remoteMem, pathBytes);
+            if (!WriteBytes(remoteMem, pathBytes)) return false;
             IntPtr thread = CreateRemoteThread(_handle, IntPtr.Zero, UIntPtr.Zero, loadLib, remoteMem, 0, out _);
             if (thread == IntPtr.Zero) return false;
-            WaitForSingleObject(thread, 5000);
+            uint wait = WaitForSingleObject(thread, 5000);
+            finished = wait == 0; // WAIT_OBJECT_0
+            uint exitCode = 0;
+            if (finished) GetExitCodeThread(thread, out exitCode);
             CloseHandle(thread);
-            return true;
+            return finished && exitCode != 0;
         }
         finally
         {
-            FreeMemory(remoteMem);
+            if (finished) FreeMemory(remoteMem);
         }
     }
 

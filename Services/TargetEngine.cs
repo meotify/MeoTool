@@ -67,7 +67,9 @@ public sealed class TargetEngine
     private readonly Dictionary<nint, float> _ds2SavedGravityScale = [];
 
     private int _frozenHp = -1;
+    private nint _frozenHpTarget;
     private int _loopActId;
+    private nint _loopActTarget;
 
     public bool IsTargetHookEnabled { get; private set; }
     public bool IsFreezeHpEnabled { get; private set; }
@@ -155,7 +157,30 @@ public sealed class TargetEngine
         IsFreezeHpEnabled = false;
         IsRepeatLastActEnabled = false;
         _frozenHp = -1;
+        _frozenHpTarget = 0;
         _loopActId = 0;
+        _loopActTarget = 0;
+    }
+
+    public void OnWorldUnloaded()
+    {
+        lock (_freezeSync)
+        {
+            _frozenTargets.Clear();
+            _frozenAddedAi.Clear();
+            _frozenAddedNoMove.Clear();
+            _frozenAddedNoGravity.Clear();
+            _ds2SavedGravityScale.Clear();
+            Interlocked.Exchange(ref _targetStepping, 0);
+            _steppingTargetPtr = 0;
+        }
+        IsFreezeHpEnabled = false;
+        _frozenHp = -1;
+        _frozenHpTarget = 0;
+        _dsrLastTarget = 0;
+        if (_memory.IsAttached && _lockedTargetPtrAddr != 0)
+            _memory.Write<nint>(_lockedTargetPtrAddr, 0);
+        FrozenTargetsChanged?.Invoke();
     }
 
     public void Cleanup()
@@ -192,8 +217,10 @@ public sealed class TargetEngine
         {
             if (IsRepeatLastActEnabled || _loopActId > 0)
                 ClearActionOverrides();
+            UnfreezeAllTargets();
             IsFreezeHpEnabled = false;
             _frozenHp = -1;
+            _frozenHpTarget = 0;
             _dsrLastTarget = 0;
             UninstallDs2DisableAiHook();
             UninstallDs2ActHook();
@@ -418,7 +445,7 @@ public sealed class TargetEngine
         nint target = GetTargetPtr();
         if (target == 0) return;
 
-        if (IsFreezeHpEnabled && _frozenHp >= 0)
+        if (IsFreezeHpEnabled && _frozenHp >= 0 && _frozenHpTarget != 0 && ResolveHpTarget(target) == _frozenHpTarget)
             WriteHp(target, _frozenHp);
 
         var spec = _profile.Target;
@@ -466,7 +493,7 @@ public sealed class TargetEngine
         if (spec.DisableAiOffsets.Length > 0)
         {
             nint addr = _memory.FollowFromPointer(target, spec.DisableAiOffsets, false);
-            if (addr != 0) aiDisabled = (_memory.Read<byte>(addr) & spec.DisableAiBit) != 0;
+            if (addr != 0) aiDisabled = (_memory.Read<byte>(addr) & spec.DisableAiBit) == spec.DisableAiBit;
         }
         else if (_profile.IsDs2Engine && _ds2DisabledAiList.Count > 0)
         {
@@ -583,21 +610,33 @@ public sealed class TargetEngine
     {
         IsFreezeHpEnabled = false;
         _frozenHp = -1;
+        _frozenHpTarget = 0;
         SetHp(0);
     }
 
     public void ToggleFreezeHp(bool enable)
     {
-        IsFreezeHpEnabled = enable;
         if (enable)
         {
             nint target = GetTargetPtr();
             nint hpTarget = target != 0 ? ResolveHpTarget(target) : 0;
-            _frozenHp = hpTarget != 0 && _profile.Target != null ? ReadIntChain(hpTarget, _profile.Target.HpOffsets) : -1;
+            int hp = hpTarget != 0 && _profile.Target != null ? ReadIntChain(hpTarget, _profile.Target.HpOffsets) : -1;
+            if (hpTarget == 0 || hp < 0)
+            {
+                IsFreezeHpEnabled = false;
+                _frozenHp = -1;
+                _frozenHpTarget = 0;
+                return;
+            }
+            _frozenHpTarget = hpTarget;
+            _frozenHp = hp;
+            IsFreezeHpEnabled = true;
         }
         else
         {
+            IsFreezeHpEnabled = false;
             _frozenHp = -1;
+            _frozenHpTarget = 0;
         }
     }
 
@@ -1066,6 +1105,11 @@ public sealed class TargetEngine
             bit = 0x60; // ChrDataModule+0x200: 0x20 = NoAttack | 0x40 = NoMove
             return _memory.FollowFromPointer(target, [0x3B0, 0x20, 0x200], false);
         }
+        if (_profile.Id == GameProfile.DarkSouls3.Id && _profile.ChrFlagsOffset != 0)
+        {
+            bit = 0x80; // ChrIns+0x1EE8 bit 0x80 = NoMove (stops turning/movement without breaking Havok ragdolls)
+            return target + _profile.ChrFlagsOffset;
+        }
         if ((_profile.Id == GameProfile.EldenRing.Id || _profile.Id == GameProfile.Nightreign.Id || _profile.Id == GameProfile.DarkSoulsRemastered.Id) &&
             _profile.ChrFlagsOffset != 0 && _profile.ChrNoMoveBit != 0)
         {
@@ -1089,7 +1133,7 @@ public sealed class TargetEngine
                 bool wasTracked = _frozenTargets.TryRemove(target, out _);
                 if (_frozenAddedAi.Remove(target))
                     ToggleDisableAiForTarget(target, false);
-                if (_frozenAddedNoMove.Remove(target) || wasTracked)
+                if (_frozenAddedNoMove.Remove(target))
                 {
                     nint nmAddr = GetTargetNoMoveFlagsAddr(target, out byte nmBit);
                     if (nmAddr != 0 && nmBit != 0) _memory.SetBit(nmAddr, nmBit, false);
@@ -1099,7 +1143,7 @@ public sealed class TargetEngine
                         if (m30 >= 0x10000) _memory.Write(m30 + 0x37C, (byte)1);
                     }
                 }
-                if (_frozenAddedNoGravity.Remove(target) || wasTracked)
+                if (_frozenAddedNoGravity.Remove(target))
                     SetTargetNoGravity(target, false);
             }
             else if (!_frozenTargets.ContainsKey(target))
@@ -1128,7 +1172,7 @@ public sealed class TargetEngine
                 _frozenTargets.TryRemove(target, out _);
                 if (_frozenAddedAi.Remove(target))
                     ToggleDisableAiForTarget(target, false);
-                if (_frozenAddedNoMove.Remove(target) || curSpeed <= 0.001f)
+                if (_frozenAddedNoMove.Remove(target))
                 {
                     nint nmAddr = GetTargetNoMoveFlagsAddr(target, out byte nmBit);
                     if (nmAddr != 0 && nmBit != 0) _memory.SetBit(nmAddr, nmBit, false);
@@ -1138,7 +1182,7 @@ public sealed class TargetEngine
                         if (m30 >= 0x10000) _memory.Write(m30 + 0x37C, (byte)1);
                     }
                 }
-                if (_frozenAddedNoGravity.Remove(target) || curSpeed <= 0.001f)
+                if (_frozenAddedNoGravity.Remove(target))
                     SetTargetNoGravity(target, false);
                 nint addr = _memory.FollowFromPointer(target, spec.SpeedOffsets, false);
                 if (addr != 0) _memory.Write(addr, 1.0f);
@@ -1235,9 +1279,10 @@ public sealed class TargetEngine
     {
         UpdateFrozenTargetPose(target);
 
-        // Disable AI while frozen EXCEPT DSR (resets anim to idle).
+        // Disable AI while frozen EXCEPT DSR (resets anim to idle) and DS3 (ChrIns+0x1EE9 bit 0x08 skips ChrIns::Update
+        // which hides & scatters Havok ragdoll capsules on freeze/unfreeze; DS3 uses NoMove + Speed=0 instead).
         // In Sekiro, DisableAi is temporarily pulsed off during Frame+1 / Teleport / Rotation so they work cleanly.
-        if (_profile.Id != "dsr" && !IsTargetAiDisabled(target))
+        if (_profile.Id != "dsr" && _profile.Id != GameProfile.DarkSouls3.Id && !IsTargetAiDisabled(target))
         {
             ToggleDisableAiForTarget(target, true);
             _frozenAddedAi.Add(target);
@@ -1252,7 +1297,8 @@ public sealed class TargetEngine
             _frozenAddedNoMove.Add(target);
         }
         // Disable gravity while frozen so teleporting a frozen target into mid-air (Noclip) doesn't let Havok pull it downward.
-        if (_profile.NoGravityOffset >= 0 && _frozenAddedNoGravity.Add(target))
+        // Skip for DS3: setting ChrIns+0x1A08 bit 0x40 on DS3 enemies breaks/scatters Havok ragdoll capsules on freeze/unfreeze.
+        if (_profile.Id != GameProfile.DarkSouls3.Id && _profile.NoGravityOffset >= 0 && _frozenAddedNoGravity.Add(target))
             SetTargetNoGravity(target, true);
         EnsureFreezePinLoop();
     }
@@ -1324,7 +1370,7 @@ public sealed class TargetEngine
         if (spec.DisableAiOffsets.Length > 0)
         {
             nint addr = _memory.FollowFromPointer(target, spec.DisableAiOffsets, false);
-            return addr != 0 && (_memory.Read<byte>(addr) & spec.DisableAiBit) != 0;
+            return addr != 0 && (_memory.Read<byte>(addr) & spec.DisableAiBit) == spec.DisableAiBit;
         }
         if (_profile.IsDs2Engine && _ds2DisabledAiList.Count > 0)
         {
@@ -1411,6 +1457,16 @@ public sealed class TargetEngine
             _memory.WriteBytes(phys + 0x50, state.Orientation32);
         if (state.YawRad.HasValue && EulerYawOffset >= 0)
             _memory.Write(phys + EulerYawOffset, state.YawRad.Value);
+
+        // In DS3, avoid hammering phys+0x80/0x90/0x170 every 8ms when the frozen target hasn't drifted,
+        // so Havok ragdoll capsules stay synced cleanly without disappearing or scattering.
+        if (_profile.Id == GameProfile.DarkSouls3.Id)
+        {
+            var curPos = _memory.Read<Vector3>(phys + _profile.ChrPhysicsCoordsOffset);
+            if (Vector3.DistanceSquared(curPos, pos) < 0.0004f)
+                return;
+        }
+
         _memory.Write(phys + _profile.ChrPhysicsCoordsOffset, pos);
         if (_profile.ChrPhysicsCoordsOffset == 0x70)
             _memory.Write(phys + 0x80, pos); // prevPos == pos
@@ -1450,12 +1506,19 @@ public sealed class TargetEngine
 
         if (enable)
         {
+            _loopActTarget = target;
             byte last = _memory.Read<byte>(aiThink + spec.LastActOffset);
             if (last > 0) _memory.Write(aiThink + spec.ForceActOffset, last);
         }
         else
         {
             _memory.Write(aiThink + spec.ForceActOffset, (byte)0);
+            if (_loopActTarget != 0 && _loopActTarget != target)
+            {
+                nint prevAi = _memory.FollowFromPointer(_loopActTarget, spec.AiThinkOffsets, true);
+                if (prevAi != 0) _memory.Write(prevAi + spec.ForceActOffset, (byte)0);
+            }
+            _loopActTarget = 0;
         }
     }
 
@@ -1838,12 +1901,6 @@ public sealed class TargetEngine
     private void UninstallDs2DisableAiHook()
     {
         _ds2DisabledAiList.Clear();
-        _frozenTargets.Clear();
-        _frozenAddedAi.Clear();
-        _frozenAddedNoMove.Clear();
-        _frozenAddedNoGravity.Clear();
-        Interlocked.Exchange(ref _targetStepping, 0);
-        _steppingTargetPtr = 0;
         if (_memory.IsAttached && _ds2DisableAiCountAddr != 0)
             _memory.Write(_ds2DisableAiCountAddr, 0);
         if (_memory.IsAttached && _addresses.Ds2DisableTargetAiHook != 0 && _origDs2DisableAi != null)

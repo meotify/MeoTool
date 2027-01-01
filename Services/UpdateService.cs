@@ -124,13 +124,14 @@ public static class UpdateService
             int pid = Process.GetCurrentProcess().Id;
             var sb = new StringBuilder();
             sb.AppendLine("@echo off");
+            sb.AppendLine("chcp 65001 >NUL");
             sb.AppendLine(":wait");
             sb.AppendLine($"tasklist /FI \"PID eq {pid}\" 2>NUL | find /I \"{pid}\" >NUL");
             sb.AppendLine("if %ERRORLEVEL%==0 (timeout /t 1 /nobreak >NUL & goto wait)");
             sb.AppendLine($"move /Y \"{tempExe}\" \"{currentExe}\" >NUL");
-            sb.AppendLine($"start \"\" \"{currentExe}\"");
+            sb.AppendLine($"if %ERRORLEVEL%==0 start \"\" \"{currentExe}\"");
             sb.AppendLine("del \"%~f0\"");
-            File.WriteAllText(scriptPath, sb.ToString(), Encoding.ASCII);
+            File.WriteAllText(scriptPath, sb.ToString(), new UTF8Encoding(false));
 
             Process.Start(new ProcessStartInfo
             {
