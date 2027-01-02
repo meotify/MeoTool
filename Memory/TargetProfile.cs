@@ -66,4 +66,5 @@ public sealed class TargetSpec
     // DS2 specific RepeatAct / SetCurrentAct & DisableTargetAi hooks
     public AobPattern? Ds2SetCurrentActPattern { get; init; }
     public AobPattern? Ds2DisableTargetAiPattern { get; init; }
+    public AobPattern? Ds2EnemyLookAtUpdatePattern { get; init; }
 }

@@ -69,6 +69,21 @@ public partial class MainWindow : Window
         TryRollLogoEasterEgg();
 
         var cfg = AppConfig.Current;
+        if (!double.IsNaN(cfg.WindowLeft) && !double.IsNaN(cfg.WindowTop) &&
+            !double.IsInfinity(cfg.WindowLeft) && !double.IsInfinity(cfg.WindowTop))
+        {
+            double vl = SystemParameters.VirtualScreenLeft;
+            double vt = SystemParameters.VirtualScreenTop;
+            double vw = SystemParameters.VirtualScreenWidth;
+            double vh = SystemParameters.VirtualScreenHeight;
+            if (cfg.WindowLeft >= vl - 100 && cfg.WindowLeft <= vl + vw - 80 &&
+                cfg.WindowTop >= vt && cfg.WindowTop <= vt + vh - 60)
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual;
+                Left = cfg.WindowLeft;
+                Top = cfg.WindowTop;
+            }
+        }
         Topmost = cfg.AlwaysOnTop;
         AlwaysOnTopCheck.IsChecked = cfg.AlwaysOnTop;
         SkipIntroCheck.IsChecked = cfg.SkipIntroLogos;
@@ -113,14 +128,28 @@ public partial class MainWindow : Window
             AppConfig.Current.Save();
         };
 
+        LocationChanged += (_, _) =>
+        {
+            if (!IsLoaded || WindowState != WindowState.Normal) return;
+            if (double.IsNaN(Left) || double.IsNaN(Top) || double.IsInfinity(Left) || double.IsInfinity(Top)) return;
+            AppConfig.Current.WindowLeft = Left;
+            AppConfig.Current.WindowTop = Top;
+            _configSaveTimer.Stop();
+            _configSaveTimer.Start();
+        };
+
         Closing += (_, _) =>
         {
             _pollTimer.Stop();
-            if (_configSaveTimer.IsEnabled)
+            var b = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
+            if (!double.IsNaN(b.Left) && !double.IsNaN(b.Top) && !double.IsInfinity(b.Left) && !double.IsInfinity(b.Top))
             {
-                _configSaveTimer.Stop();
-                AppConfig.Current.Save();
+                AppConfig.Current.WindowLeft = b.Left;
+                AppConfig.Current.WindowTop = b.Top;
             }
+            if (_configSaveTimer.IsEnabled)
+                _configSaveTimer.Stop();
+            AppConfig.Current.Save();
             _hotkeys.Dispose();
             _engine.Dispose();
         };
@@ -344,13 +373,15 @@ public partial class MainWindow : Window
             ? Loc.T("Attached — In-Game")
             : attached
                 ? Loc.T("Attached — Menu / Loading")
-                : _engine.IsAttachAccessDenied
-                    ? Loc.T("Access denied — run MeoTool as Administrator")
-                    : (Loc.IsRu
-                        ? $"Ожидание {waitName}..."
-                        : Loc.IsUk
-                            ? $"Очікування {waitName}..."
-                            : $"Waiting for {waitName}...");
+                : _engine.IsUnsupportedVersion
+                    ? Loc.T("This game version is not supported")
+                    : _engine.IsAttachAccessDenied
+                        ? Loc.T("Access denied — run MeoTool as Administrator")
+                        : (Loc.IsRu
+                            ? $"Ожидание {waitName}..."
+                            : Loc.IsUk
+                                ? $"Очікування {waitName}..."
+                                : $"Waiting for {waitName}...");
         if (_tempStatusText != null && (Environment.TickCount - _tempStatusUntilTicks) < 0)
             SetText(StatusText, _tempStatusText);
         else
@@ -661,7 +692,6 @@ public partial class MainWindow : Window
         bool hasPost = _engine.SupportsHideHud || _engine.SupportsVignette || _engine.SupportsChromaticAberration || _engine.SupportsNoBlackBars || _engine.SupportsHigherLods || _engine.SupportsBlockModHotkeys || _engine.SupportsUnlockFps;
         PostProcessSection.Visibility = hasPost ? Visibility.Visible : Visibility.Collapsed;
         HideHudPanel.Visibility = _engine.SupportsHideHud ? Visibility.Visible : Visibility.Collapsed;
-        BbHudWarnBadge.Visibility = _engine.ActiveProfile.IsBbPortEngine ? Visibility.Visible : Visibility.Collapsed;
         HideHudCheck.IsEnabled = loaded && _engine.SupportsHideHud;
         HideHudCheck.IsChecked = _engine.IsHideHudEnabled;
         NoVignetteCheck.Visibility = _engine.SupportsVignette ? Visibility.Visible : Visibility.Collapsed;
@@ -904,9 +934,9 @@ public partial class MainWindow : Window
         TargetDisableAiCheck.IsChecked = has && data.IsAiDisabled;
         TargetNoAttackCheck.IsEnabled = has && tgt.SupportsNoAttack;
         TargetNoAttackCheck.IsChecked = has && data.IsNoAttack;
-        TargetRepeatActCheck.Visibility = tgt.SupportsActionControl ? Visibility.Visible : Visibility.Collapsed;
-        TargetRepeatActCheck.IsEnabled = has && tgt.SupportsActionControl;
-        TargetRepeatActCheck.IsChecked = tgt.IsRepeatLastActEnabled;
+        TargetDisableLookAtCheck.Visibility = tgt.SupportsDisableLookAt ? Visibility.Visible : Visibility.Collapsed;
+        TargetDisableLookAtCheck.IsEnabled = has && tgt.SupportsDisableLookAt;
+        TargetDisableLookAtCheck.IsChecked = has && data.IsLookAtDisabled;
         TargetCamCheck.IsEnabled = has || _engine.IsTargetCamEnabled;
         TargetCamCheck.IsChecked = _engine.IsTargetCamEnabled;
         TargetCamDynamicCheck.IsEnabled = loaded;
@@ -1186,7 +1216,7 @@ public partial class MainWindow : Window
     private void TargetFreezeHpCheck_Click(object sender, RoutedEventArgs e) => _engine.Target.ToggleFreezeHp(TargetFreezeHpCheck.IsChecked == true);
     private void TargetDisableAiCheck_Click(object sender, RoutedEventArgs e) => _engine.Target.ToggleDisableAi(TargetDisableAiCheck.IsChecked == true);
     private void TargetNoAttackCheck_Click(object sender, RoutedEventArgs e) => _engine.Target.ToggleNoAttack(TargetNoAttackCheck.IsChecked == true);
-    private void TargetRepeatActCheck_Click(object sender, RoutedEventArgs e) => _engine.Target.ToggleRepeatLastAction(TargetRepeatActCheck.IsChecked == true);
+    private void TargetDisableLookAtCheck_Click(object sender, RoutedEventArgs e) => _engine.Target.ToggleDisableLookAt(TargetDisableLookAtCheck.IsChecked == true);
     private void TargetCamCheck_Click(object sender, RoutedEventArgs e) => _engine.ToggleTargetCam(TargetCamCheck.IsChecked == true);
     private void TargetCamDynamicCheck_Click(object sender, RoutedEventArgs e) => _engine.ToggleTargetCamDynamic(TargetCamDynamicCheck.IsChecked == true);
 
@@ -2217,6 +2247,7 @@ public partial class MainWindow : Window
         Add("ENEMY CONTROL", "TargetToPlayer", "Target → Player", () => { if (_engine.SupportsEnemyTab && _engine.Target.SupportsTransform) _engine.MoveTargetToPlayer(); }, () => _engine.SupportsEnemyTab && _engine.Target.SupportsTransform);
         Add("ENEMY CONTROL", "TargetFlip", "Flip Target (180°)", () => { if (_engine.SupportsEnemyTab && _engine.Target.SupportsTransform) TargetFlipAngle_Click(this, new RoutedEventArgs()); }, () => _engine.SupportsEnemyTab && _engine.Target.SupportsTransform);
         Add("ENEMY CONTROL", "TargetNoAttack", "Target No Attack", () => { if (_engine.SupportsEnemyTab) { _engine.Target.ToggleNoAttack(!_engine.Target.ReadTelemetry().IsNoAttack); RefreshUiState(); } }, () => _engine.SupportsEnemyTab && _engine.Target.SupportsNoAttack);
+        Add("ENEMY CONTROL", "TargetDisableLookAt", "Disable Look-At", () => { if (_engine.SupportsEnemyTab && _engine.Target.SupportsDisableLookAt) { _engine.Target.ToggleDisableLookAt(!_engine.Target.ReadTelemetry().IsLookAtDisabled); RefreshUiState(); } }, () => _engine.SupportsEnemyTab && _engine.Target.SupportsDisableLookAt);
         Add("ENEMY CONTROL", "TargetRepeatLastAct", "Repeat Last Action", () => { if (_engine.SupportsEnemyTab) { _engine.Target.ToggleRepeatLastAction(!_engine.Target.IsRepeatLastActEnabled); RefreshUiState(); } }, () => _engine.SupportsEnemyTab && _engine.Target.SupportsActionControl);
         Add("ENEMY CONTROL", "TargetLoopLastAct", "Loop Last Act", () => { if (_engine.SupportsEnemyTab && _engine.Target.SupportsActionControl) TargetLoopLastAct_Click(this, new RoutedEventArgs()); }, () => _engine.SupportsEnemyTab && _engine.Target.SupportsActionControl);
         Add("ENEMY CONTROL", "TargetClearAct", "Clear Action Loop", () => { if (_engine.SupportsEnemyTab && _engine.Target.SupportsActionControl) { TargetClearAct_Click(this, new RoutedEventArgs()); RefreshUiState(); } }, () => _engine.SupportsEnemyTab && _engine.Target.SupportsActionControl);
@@ -2700,7 +2731,7 @@ public partial class MainWindow : Window
             new("FOV Smoothing", "interpolation smoothing плавность fov", SectionTab.Camera, true, null, null, null, null, null),
 
             // Enemy Control
-            new("Track Lock-On", "enemy target lock boss отслеживать цель враг босс", SectionTab.Enemy, false, "TargetHook", () => _engine.SupportsEnemyTab && _engine.Target.SupportsTargetHook, () => Loaded() && _engine.Target.SupportsTargetHook, () => _engine.Target.IsTargetHookEnabled, () => { _engine.Target.ToggleTargetHook(!_engine.Target.IsTargetHookEnabled); RefreshUiState(); }),
+            new("Track Lock-On", "enemy target lock boss отслеживать цель враг босс", SectionTab.Enemy, false, "TargetHook", () => _engine.SupportsEnemyTab && _engine.Target.SupportsTargetHook, () => Loaded() && _engine.Target.SupportsTargetHook, () => _engine.Target.IsTargetHookEnabled, () => { _engine.ToggleTargetHook(!_engine.IsTargetHookDesired); RefreshUiState(); }),
             new("Freeze Target HP", "enemy hp freeze заморозить оз цели", SectionTab.Enemy, false, "TargetFreezeHp", () => _engine.SupportsEnemyTab, HasTarget, () => _engine.Target.IsFreezeHpEnabled, () => { _engine.Target.ToggleFreezeHp(!_engine.Target.IsFreezeHpEnabled); RefreshUiState(); }),
             new("Kill Target", "enemy kill убить цель босса", SectionTab.Enemy, false, "TargetKill", () => _engine.SupportsEnemyTab, HasTarget, null, () => _engine.Target.KillTarget()),
             new("Target HP → 1", "enemy hp 1 оз цели 1", SectionTab.Enemy, false, "TargetHp1", () => _engine.SupportsEnemyTab, HasTarget, null, () => _engine.Target.SetHp(1)),
@@ -2715,11 +2746,19 @@ public partial class MainWindow : Window
             new("Flip Target (180°)", "enemy boss rotate flip turn 180 развернуть повернуть врага босса", SectionTab.Enemy, false, "TargetFlip", () => _engine.SupportsEnemyTab && _engine.Target.SupportsTransform, () => HasTarget() && _engine.Target.SupportsTransform, null, () => TargetFlipAngle_Click(this, new RoutedEventArgs())),
             new("Target Angle", "enemy boss yaw rotate angle угол поворота врага босса", SectionTab.Enemy, false, null, () => _engine.SupportsEnemyTab && _engine.Target.SupportsTransform, null, null, null),
             new("No Attack", "enemy attack passive без атак", SectionTab.Enemy, false, "TargetNoAttack", () => _engine.SupportsEnemyTab && _engine.Target.SupportsNoAttack, () => HasTarget() && _engine.Target.SupportsNoAttack, () => HasTarget() && _engine.Target.ReadTelemetry().IsNoAttack, () => { _engine.Target.ToggleNoAttack(!_engine.Target.ReadTelemetry().IsNoAttack); RefreshUiState(); }),
+            new("Disable Look-At", "enemy head look tracking twist поворот головы взгляд погляд", SectionTab.Enemy, false, "TargetDisableLookAt", () => _engine.SupportsEnemyTab && _engine.Target.SupportsDisableLookAt, () => HasTarget() && _engine.Target.SupportsDisableLookAt, () => HasTarget() && _engine.Target.ReadTelemetry().IsLookAtDisabled, () => { _engine.Target.ToggleDisableLookAt(!_engine.Target.ReadTelemetry().IsLookAtDisabled); RefreshUiState(); }),
             new("Repeat Last Action", "enemy repeat act action повтор последнего действия", SectionTab.Enemy, false, "TargetRepeatLastAct", () => _engine.SupportsEnemyTab && _engine.Target.SupportsActionControl, () => HasTarget() && _engine.Target.SupportsActionControl, () => _engine.Target.IsRepeatLastActEnabled, () => { _engine.Target.ToggleRepeatLastAction(!_engine.Target.IsRepeatLastActEnabled); RefreshUiState(); }),
             new("Loop Last Act", "enemy loop last act action зациклить последнее действие", SectionTab.Enemy, false, "TargetLoopLastAct", () => _engine.SupportsEnemyTab && _engine.Target.SupportsActionControl, () => HasTarget() && _engine.Target.SupportsActionControl, null, () => TargetLoopLastAct_Click(this, new RoutedEventArgs())),
             new("Clear Action Loop", "enemy clear reset act action сбросить цикл действия", SectionTab.Enemy, false, "TargetClearAct", () => _engine.SupportsEnemyTab && _engine.Target.SupportsActionControl, () => HasTarget() && _engine.Target.SupportsActionControl, null, () => { TargetClearAct_Click(this, new RoutedEventArgs()); RefreshUiState(); }),
             new("Target Cam (3rd Person)", "enemy boss camera 3rd person камера цели зрение босса", SectionTab.Enemy, false, "TargetCam", () => _engine.SupportsEnemyTab, () => HasTarget() || _engine.IsTargetCamEnabled, () => _engine.IsTargetCamEnabled, () => _engine.ToggleTargetCam(!_engine.IsTargetCamEnabled)),
-            new("Respawn All Bosses", "boss respawn reset bosses респавн всех боссов сбросить боссов", SectionTab.Enemy, false, null, () => _engine.SupportsBossRespawn, () => Loaded() && _engine.SupportsBossRespawn, null, () => { if (_engine.RespawnAllBosses() > 0) ShowBossRespawnStatus(Loc.T("All reset — reload area")); }),
+            new("Respawn All Bosses", "boss respawn reset bosses респавн всех боссов сбросить боссов", SectionTab.Enemy, false, null, () => _engine.SupportsBossRespawn, () => Loaded() && _engine.SupportsBossRespawn, null, () =>
+            {
+                var res = MessageBox.Show(this,
+                    Loc.T("Reset all bosses in the current save? Make sure you have a save backup."),
+                    "MeoTool", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                if (res == MessageBoxResult.Yes && _engine.RespawnAllBosses() > 0)
+                    ShowBossRespawnStatus(Loc.T("All reset — reload area"));
+            }),
             new("Dynamic Target", "switch lock target смена цели по локу динамическая", SectionTab.Enemy, false, null, () => _engine.SupportsEnemyTab, Loaded, () => _engine.IsTargetCamDynamicEnabled, () => _engine.ToggleTargetCamDynamic(!_engine.IsTargetCamDynamicEnabled)),
             new("Loop Action", "enemy loop act action цикл действия", SectionTab.Enemy, false, null, () => _engine.SupportsEnemyTab && _engine.Target.SupportsActionControl, null, null, null),
             new("Target Speed", "enemy speed скорость цели врага", SectionTab.Enemy, false, null, () => _engine.SupportsEnemyTab && _engine.Target.SupportsSpeed, null, null, null),

@@ -246,11 +246,15 @@ public sealed class AppConfig
     [DataMember] public bool HotkeysRequireGameFocus { get; set; } = true;
     [DataMember] public bool BlockGameHotkeyInputs { get; set; } = false;
     [DataMember] public string Language { get; set; } = "en";
+    [DataMember] public double WindowLeft { get; set; } = double.NaN;
+    [DataMember] public double WindowTop { get; set; } = double.NaN;
 
     [OnDeserializing]
     private void OnDeserializing(StreamingContext _)
     {
         HotkeysRequireGameFocus = true;
+        WindowLeft = double.NaN;
+        WindowTop = double.NaN;
     }
     private const int CurrentConfigVersion = 5;
 

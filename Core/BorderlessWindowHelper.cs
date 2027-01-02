@@ -86,11 +86,14 @@ internal static class BorderlessWindowHelper
 
             if (!_hasSaved)
             {
-                _savedHwnd = hwnd;
-                _savedStyle = style;
-                _savedExStyle = exStyle;
-                GetWindowRect(hwnd, out _savedRect);
-                _hasSaved = true;
+                if (GetWindowRect(hwnd, out var rect) && (rect.Right - rect.Left) >= 320 && (rect.Bottom - rect.Top) >= 200)
+                {
+                    _savedHwnd = hwnd;
+                    _savedStyle = style;
+                    _savedExStyle = exStyle;
+                    _savedRect = rect;
+                    _hasSaved = true;
+                }
             }
 
             IntPtr mon = MonitorFromWindow(hwnd, MonitorDefaultToNearest);

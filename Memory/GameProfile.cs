@@ -90,6 +90,7 @@ public sealed class ResolvedAddresses
     public nint LockedTargetHook { get; set; }
     public nint Ds2SetCurrentActHook { get; set; }
     public nint Ds2DisableTargetAiHook { get; set; }
+    public nint Ds2EnemyLookAtUpdateHook { get; set; }
     public nint[] CamAutoRotateAddrs { get; set; } = [];
     public nint GameDataMan { get; set; }
     public nint HideHudPatchAddr { get; set; }
@@ -585,8 +586,8 @@ public sealed class GameProfile
             ],
 
             SpeedOffsets = [0x190, 0x28, 0x17C8],
-            DisableAiOffsets = [0x58, 0xC8, 0x24],
-            DisableAiBit = 0x1,
+            DisableAiOffsets = [0x538],
+            DisableAiBit = 0x30, // NoAttack (0x10) | NoMove (0x20) — avoids [0x58,0xC8,0x24] which triggers boss death/reward scripts
             NoAttackOffsets = [0x538],
             NoAttackBit = 0x10,
             AiThinkOffsets = [0x580, 0xC0],
@@ -895,8 +896,8 @@ public sealed class GameProfile
             ],
 
             SpeedOffsets = [0x1B8, 0x28, 0x1818],
-            DisableAiOffsets = [0x60, 0xC8, 0x24],
-            DisableAiBit = 0x1,
+            DisableAiOffsets = [0x550],
+            DisableAiBit = 0x30, // NoAttack (0x10) | NoMove (0x20) — avoids [0x60,0xC8,0x24] which triggers boss death/reward scripts
             NoAttackOffsets = [0x550],
             NoAttackBit = 0x10,
             AiThinkOffsets = [0x5A0, 0xC0],
@@ -1346,8 +1347,8 @@ public sealed class GameProfile
             ],
 
             SpeedOffsets = [0x1FF8, 0x28, 0xD00],
-            DisableAiOffsets = [0x1F41],
-            DisableAiBit = 0x10,
+            DisableAiOffsets = [0x1F40],
+            DisableAiBit = 0xC0, // NoAttack (0x40) | NoMove (0x80) — managed cleanly via TargetEngine
             NoAttackOffsets = [0x1F40],
             NoAttackBit = 0x40,
             AiThinkOffsets = [0x58, 0x340],
@@ -1574,7 +1575,12 @@ public sealed class GameProfile
             Ds2DisableTargetAiPattern = new(
                 [0x48, 0x8B, 0x5E, 0x10, 0x48, 0x85, 0xDB, 0x74, 0x15, 0x48, 0x8B, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0x50, 0x38, 0x48, 0x8B, 0x5B, 0x10],
                 "xxxxxxxxxxxx??????xxxxxxx",
-                12, AddressingMode.Absolute)
+                12, AddressingMode.Absolute),
+            // EnemyLookAtCtrl::Update (0x3AA300): push rbx; sub rsp, 0x30 (40 53 48 83 EC 30, 6 bytes)
+            Ds2EnemyLookAtUpdatePattern = new(
+                [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0F, 0x29, 0x74, 0x24, 0x20, 0x48, 0x8B, 0xD9, 0x0F, 0x28, 0xF1, 0xE8, 0x00, 0x00, 0x00, 0x00, 0x48, 0x8B, 0x03, 0x48, 0x8B, 0xCB, 0x0F, 0x28, 0xCE, 0xFF, 0x50, 0x28],
+                "??????xxxxxxxxxxxx????xxxxxxxxxxxx",
+                0, AddressingMode.Absolute)
         }
     };
 
@@ -2043,6 +2049,7 @@ public sealed class GameProfile
         DesCameraModeRva = 0x27AA550,        // cp11_cameraMode (2 = Manual / No Auto-Rotate, 3 = UseUISetting)
         DesPadSendDataRva = 0x3A92CF,        // PadManipulator::Update after ClearInput/ClearActions: jz epilogue -> jmp epilogue (6 bytes)
         FixedGroupMaskRva = 0x2724700,       // cp11_render_environment_map (+0), obj (+1), chr (+2), sfx (+3)
+        FixedGameDataManRva = 0x27E6948,     // GameDataMan -> +0x50 OptionData -> +0x34 Setting_ShowHUD
         DesShowParticleRva = 0x2F143B0,      // showParticle (Bluepoint particle renderer)
         DesShowParticleModelsRva = 0x2F143C2,// showParticleModels
 
@@ -2089,7 +2096,8 @@ public sealed class GameProfile
         DebugCamMatrixOffset = 0x180,
         CamCoordsOffset = 0x1B0,
         DefaultFov = 43f,
-        GameDataOptionsOffset = -1,
+        GameDataOptionsOffset = 0x50,
+        OptionsHudTypeOffset = 0x34,
 
         Target = new()
         {

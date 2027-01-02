@@ -23,6 +23,7 @@ public sealed class TargetTelemetry
     public int ForceAct { get; init; }
     public bool IsAiDisabled { get; init; }
     public bool IsNoAttack { get; init; }
+    public bool IsLookAtDisabled { get; init; }
     public ResistReading[] Resists { get; init; } = [];
 }
 
@@ -56,9 +57,21 @@ public sealed class TargetEngine
     private readonly HashSet<nint> _frozenAddedAi = new();
     private readonly HashSet<nint> _frozenAddedNoMove = new();
     private readonly HashSet<nint> _frozenAddedNoGravity = new();
+    private readonly HashSet<nint> _frozenAddedDisableLookAt = new();
+    private readonly HashSet<nint> _ds3AiDisabledTargets = new();
+    private readonly HashSet<nint> _ds3NoAttackTargets = new();
+    private readonly List<nint> _bbLookAtDisabledList = new();
+    private nint _bbLookAtCave;
+    private byte[]? _origBbLookAt;
+    private const long BbLookAtHookRva = 0x1A1B613L;
+    private const int BbMaxDisabledLookAt = 16;
+    private readonly List<nint> _ds2LookAtDisabledList = new();
+    private nint _ds2LookAtCave;
+    private byte[]? _origDs2LookAt;
     private readonly object _freezeSync = new();
     private int _freezePinLoopRunning;
     private long _sekiroPulseVersion;
+    private long _ds3NoMovePulseVersion;
     private int _targetStepping;
     private volatile nint _steppingTargetPtr;
     private byte[]? _origLockedTarget;
@@ -85,6 +98,13 @@ public sealed class TargetEngine
             : (_profile.Target?.LockedTargetHookPattern != null && _addresses.LockedTargetHook != 0);
     public bool SupportsAiControl => _profile.Target != null && (_profile.Target.DisableAiOffsets.Length > 0 || _profile.Target.Ds2DisableTargetAiPattern != null);
     public bool SupportsNoAttack => _profile.Target != null && (_profile.Target.NoAttackOffsets.Length > 0 || _profile.Target.Ds2SetCurrentActPattern != null);
+    public bool SupportsDisableLookAt =>
+        _profile.Id == GameProfile.DarkSouls3.Id ||
+        _profile.Id == GameProfile.Sekiro.Id ||
+        _profile.Id == GameProfile.EldenRing.Id ||
+        _profile.Id == GameProfile.Nightreign.Id ||
+        _profile.IsBbPortEngine ||
+        (_profile.IsDs2Engine && _addresses.Ds2EnemyLookAtUpdateHook != 0);
     public bool SupportsActionControl => _profile.Target != null && (_profile.Target.AiThinkOffsets.Length > 0 || _profile.Target.Ds2SetCurrentActPattern != null);
     public bool SupportsSpeed => _profile.Target != null && _profile.Target.SpeedOffsets.Length > 0;
     public bool SupportsTransform =>
@@ -95,6 +115,18 @@ public sealed class TargetEngine
         _profile.Id == GameProfile.DarkSoulsRemastered.Id ||
         _profile.IsBbPortEngine ||
         _profile.IsDs2Engine;
+
+    private bool UsesDs3StyleBehaviorFlags =>
+        _profile.Id == GameProfile.DarkSouls3.Id ||
+        _profile.Id == GameProfile.Sekiro.Id ||
+        _profile.Id == GameProfile.EldenRing.Id ||
+        _profile.Id == GameProfile.Nightreign.Id;
+
+    private byte BehaviorNoAttackBit =>
+        (_profile.Id == GameProfile.EldenRing.Id || _profile.Id == GameProfile.Nightreign.Id) ? (byte)0x10 : (byte)0x40;
+
+    private byte BehaviorNoMoveBit =>
+        (_profile.Id == GameProfile.EldenRing.Id || _profile.Id == GameProfile.Nightreign.Id) ? (byte)0x20 : (byte)0x80;
 
     private int EulerYawOffset =>
         (_profile.Id == GameProfile.Sekiro.Id || _profile.Id == GameProfile.DarkSouls3.Id) ? 0x74 :
@@ -135,6 +167,16 @@ public sealed class TargetEngine
         _lockedTargetCave = 0;
         _lockedTargetPtrAddr = 0;
         _dsrLastTarget = 0;
+        if (_bbLookAtDisabledList.Count > 0)
+        {
+            _bbLookAtDisabledList.Clear();
+            SyncBbDisabledLookAtList();
+        }
+        if (_ds2LookAtDisabledList.Count > 0)
+        {
+            _ds2LookAtDisabledList.Clear();
+            SyncDs2DisabledLookAtList();
+        }
         _ds2ActCave = 0;
         _ds2RepeatFlagAddr = 0;
         _ds2LastActAddr = 0;
@@ -148,6 +190,15 @@ public sealed class TargetEngine
         _frozenAddedAi.Clear();
         _frozenAddedNoMove.Clear();
         _frozenAddedNoGravity.Clear();
+        _frozenAddedDisableLookAt.Clear();
+        _ds3AiDisabledTargets.Clear();
+        _ds3NoAttackTargets.Clear();
+        _bbLookAtDisabledList.Clear();
+        _bbLookAtCave = 0;
+        _origBbLookAt = null;
+        _ds2LookAtDisabledList.Clear();
+        _ds2LookAtCave = 0;
+        _origDs2LookAt = null;
         Interlocked.Exchange(ref _targetStepping, 0);
         _steppingTargetPtr = 0;
         _origLockedTarget = null;
@@ -166,11 +217,18 @@ public sealed class TargetEngine
     {
         lock (_freezeSync)
         {
+            var frozenNoMoveCopy = _frozenAddedNoMove.ToArray();
             _frozenTargets.Clear();
             _frozenAddedAi.Clear();
             _frozenAddedNoMove.Clear();
+            _frozenAddedDisableLookAt.Clear();
             _frozenAddedNoGravity.Clear();
             _ds2SavedGravityScale.Clear();
+            if (_memory.IsAttached && UsesDs3StyleBehaviorFlags)
+            {
+                foreach (nint t in frozenNoMoveCopy)
+                    SyncDs3ChrBehaviorFlags(t);
+            }
             Interlocked.Exchange(ref _targetStepping, 0);
             _steppingTargetPtr = 0;
         }
@@ -178,6 +236,16 @@ public sealed class TargetEngine
         _frozenHp = -1;
         _frozenHpTarget = 0;
         _dsrLastTarget = 0;
+        if (_bbLookAtDisabledList.Count > 0)
+        {
+            _bbLookAtDisabledList.Clear();
+            SyncBbDisabledLookAtList();
+        }
+        if (_ds2LookAtDisabledList.Count > 0)
+        {
+            _ds2LookAtDisabledList.Clear();
+            SyncDs2DisabledLookAtList();
+        }
         if (_memory.IsAttached && _lockedTargetPtrAddr != 0)
             _memory.Write<nint>(_lockedTargetPtrAddr, 0);
         FrozenTargetsChanged?.Invoke();
@@ -195,6 +263,8 @@ public sealed class TargetEngine
             ClearActionOverrides();
         UnfreezeAllTargets();
 
+        UninstallBbLookAtHook();
+        UninstallDs2LookAtHook();
         UninstallDs2DisableAiHook();
         UninstallDs2ActHook();
         UninstallLockedTargetHook();
@@ -222,6 +292,7 @@ public sealed class TargetEngine
             _frozenHp = -1;
             _frozenHpTarget = 0;
             _dsrLastTarget = 0;
+            UninstallBbLookAtHook();
             UninstallDs2DisableAiHook();
             UninstallDs2ActHook();
             UninstallLockedTargetHook();
@@ -394,6 +465,9 @@ public sealed class TargetEngine
         _steppingTargetPtr = target;
         if (_frozenAddedAi.Contains(target))
             ToggleDisableAiForTarget(target, false);
+        bool clearDs3NoMove = (_profile.Id == GameProfile.DarkSouls3.Id || _profile.Id == GameProfile.Sekiro.Id) && _profile.ChrFlagsOffset != 0;
+        if (clearDs3NoMove)
+            _memory.SetBit(target + _profile.ChrFlagsOffset, 0x80, false);
         nint spAddr = _memory.FollowFromPointer(target, spec.SpeedOffsets, false);
         if (spAddr != 0) _memory.Write(spAddr, 0.05f);
 
@@ -411,7 +485,76 @@ public sealed class TargetEngine
                     if (addr != 0) _memory.Write(addr, FrozenSpeedValue);
                     if (_frozenAddedAi.Contains(target))
                         ToggleDisableAiForTarget(target, true);
+                    if (clearDs3NoMove)
+                        SyncDs3ChrBehaviorFlags(target);
                 }
+                else if (clearDs3NoMove && _memory.IsAttached)
+                {
+                    SyncDs3ChrBehaviorFlags(target);
+                }
+            }
+        });
+    }
+
+    private void TriggerDs3ChrWarp(nint target, nint phys, Vector3 pos)
+    {
+        bool restoreNoMove = _profile.ChrFlagsOffset != 0 && _ds3AiDisabledTargets.Contains(target) && !_frozenTargets.ContainsKey(target);
+        long ver = Interlocked.Increment(ref _ds3NoMovePulseVersion);
+        if (restoreNoMove)
+            _memory.SetBit(target + _profile.ChrFlagsOffset, 0x80, false);
+
+        _memory.Write(phys + 0x80, pos);
+        _memory.Write(phys + 0x90, pos);
+        _memory.Write(phys + 0x170, pos);
+        _memory.Write(phys + 0xA1, (byte)1);
+        _memory.Write(phys + 0x1E1, (byte)1);
+
+        // SyncFromHavok (0x9DC55D) clears [phys+0x1E1] every frame, while only PrePhysicsUpdate -> ApplyWarp (0x9D8940)
+        // clears [phys+0xA1]. Keep [phys+0x1E1]=1 until ApplyWarp consumes [phys+0xA1] so single-click teleport never races.
+        _ = Task.Run(() =>
+        {
+            for (int i = 0; i < 25; i++)
+            {
+                Thread.Sleep(4);
+                if (Interlocked.Read(ref _ds3NoMovePulseVersion) != ver || !_memory.IsAttached) return;
+                if (_memory.Read<byte>(phys + 0xA1) == 0)
+                    break;
+                _memory.Write(phys + 0x80, pos);
+                _memory.Write(phys + 0x90, pos);
+                _memory.Write(phys + 0x170, pos);
+                _memory.Write(phys + 0x1E1, (byte)1);
+            }
+            if (restoreNoMove)
+            {
+                Thread.Sleep(16);
+                if (Interlocked.Read(ref _ds3NoMovePulseVersion) != ver) return;
+                lock (_freezeSync)
+                {
+                    if (Interlocked.Read(ref _ds3NoMovePulseVersion) != ver) return;
+                    if (_memory.IsAttached)
+                        SyncDs3ChrBehaviorFlags(target);
+                }
+            }
+        });
+    }
+
+    private void PulseDs3NoMoveForTransform(nint target)
+    {
+        if (!UsesDs3StyleBehaviorFlags || _profile.ChrFlagsOffset == 0) return;
+        if (!_ds3AiDisabledTargets.Contains(target)) return;
+
+        long ver = Interlocked.Increment(ref _ds3NoMovePulseVersion);
+        _memory.SetBit(target + _profile.ChrFlagsOffset, 0x80, false);
+
+        _ = Task.Run(() =>
+        {
+            Thread.Sleep(45);
+            if (Interlocked.Read(ref _ds3NoMovePulseVersion) != ver) return;
+            lock (_freezeSync)
+            {
+                if (Interlocked.Read(ref _ds3NoMovePulseVersion) != ver) return;
+                if (_memory.IsAttached)
+                    SyncDs3ChrBehaviorFlags(target);
             }
         });
     }
@@ -490,7 +633,11 @@ public sealed class TargetEngine
         if (speed < 0f || float.IsNaN(speed) || speed > 20f) speed = 1.0f;
 
         bool aiDisabled = false;
-        if (spec.DisableAiOffsets.Length > 0)
+        if (UsesDs3StyleBehaviorFlags)
+        {
+            aiDisabled = _ds3AiDisabledTargets.Contains(target);
+        }
+        else if (spec.DisableAiOffsets.Length > 0)
         {
             nint addr = _memory.FollowFromPointer(target, spec.DisableAiOffsets, false);
             if (addr != 0) aiDisabled = (_memory.Read<byte>(addr) & spec.DisableAiBit) == spec.DisableAiBit;
@@ -502,7 +649,11 @@ public sealed class TargetEngine
         }
 
         bool noAttack = false;
-        if (spec.NoAttackOffsets.Length > 0)
+        if (UsesDs3StyleBehaviorFlags)
+        {
+            noAttack = _ds3NoAttackTargets.Contains(target);
+        }
+        else if (spec.NoAttackOffsets.Length > 0)
         {
             nint addr = _memory.FollowFromPointer(target, spec.NoAttackOffsets, false);
             if (addr != 0) noAttack = (_memory.Read<byte>(addr) & spec.NoAttackBit) != 0;
@@ -511,6 +662,8 @@ public sealed class TargetEngine
         {
             noAttack = _ds2NoAttackEnabled;
         }
+
+        bool lookAtDisabled = IsTargetLookAtDisabled(target);
 
         int lastAct = 0, forceAct = 0;
         if (spec.AiThinkOffsets.Length > 0)
@@ -582,6 +735,7 @@ public sealed class TargetEngine
             ForceAct = forceAct,
             IsAiDisabled = aiDisabled,
             IsNoAttack = noAttack,
+            IsLookAtDisabled = lookAtDisabled,
             Resists = resists
         };
     }
@@ -640,11 +794,28 @@ public sealed class TargetEngine
         }
     }
 
+    private void SyncDs3ChrBehaviorFlags(nint target)
+    {
+        if (!_memory.IsAttached || target == 0 || _profile.ChrFlagsOffset == 0) return;
+        nint addr = target + _profile.ChrFlagsOffset;
+        bool wantNoAttack = _ds3NoAttackTargets.Contains(target) || _ds3AiDisabledTargets.Contains(target);
+        bool wantNoMove = _ds3AiDisabledTargets.Contains(target) || _frozenTargets.ContainsKey(target);
+        _memory.SetBit(addr, BehaviorNoAttackBit, wantNoAttack);
+        _memory.SetBit(addr, BehaviorNoMoveBit, wantNoMove);
+    }
+
     public void ToggleDisableAi(bool enable)
     {
         nint target = GetTargetPtr();
         var spec = _profile.Target;
         if (target == 0 || spec == null) return;
+        if (UsesDs3StyleBehaviorFlags)
+        {
+            if (enable) _ds3AiDisabledTargets.Add(target);
+            else _ds3AiDisabledTargets.Remove(target);
+            SyncDs3ChrBehaviorFlags(target);
+            return;
+        }
         if (spec.DisableAiOffsets.Length > 0)
         {
             nint addr = _memory.FollowFromPointer(target, spec.DisableAiOffsets, false);
@@ -674,11 +845,284 @@ public sealed class TargetEngine
         }
     }
 
+    private bool IsTargetLookAtDisabled(nint target)
+    {
+        if (target == 0) return false;
+        if (_profile.Id == GameProfile.DarkSouls3.Id)
+        {
+            nint bdm = _memory.FollowFromPointer(target, [0x1F90, 0xB8], true);
+            return bdm >= 0x10000 && _memory.Read<byte>(bdm + 0x300) != 0;
+        }
+        if (_profile.Id == GameProfile.Sekiro.Id)
+        {
+            nint bdm = _memory.FollowFromPointer(target, [0x1FF8, 0xB8], true);
+            return bdm >= 0x10000 && _memory.Read<byte>(bdm + 0x3B0) != 0;
+        }
+        if (_profile.Id == GameProfile.EldenRing.Id)
+        {
+            nint bdm = _memory.FollowFromPointer(target, [0x190, 0xC0], true);
+            return bdm >= 0x10000 && _memory.Read<byte>(bdm + 0x32B) != 0;
+        }
+        if (_profile.Id == GameProfile.Nightreign.Id)
+        {
+            nint bdm = _memory.FollowFromPointer(target, [0x1B8, 0xC0], true);
+            return bdm >= 0x10000 && _memory.Read<byte>(bdm + 0x32B) != 0;
+        }
+        if (_profile.IsBbPortEngine)
+            return _bbLookAtDisabledList.Contains(target);
+        if (_profile.IsDs2Engine)
+            return _ds2LookAtDisabledList.Contains(target);
+        return false;
+    }
+
+    private void SetTargetLookAtDisabled(nint target, bool disable)
+    {
+        if (target == 0) return;
+        if (_profile.Id == GameProfile.DarkSouls3.Id)
+        {
+            nint bdm = _memory.FollowFromPointer(target, [0x1F90, 0xB8], true);
+            if (bdm >= 0x10000) _memory.Write(bdm + 0x300, disable ? (byte)1 : (byte)0);
+        }
+        else if (_profile.Id == GameProfile.Sekiro.Id)
+        {
+            nint bdm = _memory.FollowFromPointer(target, [0x1FF8, 0xB8], true);
+            if (bdm >= 0x10000) _memory.Write(bdm + 0x3B0, disable ? (byte)1 : (byte)0);
+        }
+        else if (_profile.Id == GameProfile.EldenRing.Id)
+        {
+            nint bdm = _memory.FollowFromPointer(target, [0x190, 0xC0], true);
+            if (bdm >= 0x10000) _memory.Write(bdm + 0x32B, disable ? (byte)1 : (byte)0);
+        }
+        else if (_profile.Id == GameProfile.Nightreign.Id)
+        {
+            nint bdm = _memory.FollowFromPointer(target, [0x1B8, 0xC0], true);
+            if (bdm >= 0x10000) _memory.Write(bdm + 0x32B, disable ? (byte)1 : (byte)0);
+        }
+        else if (_profile.IsBbPortEngine)
+        {
+            if (disable)
+            {
+                if (!InstallBbLookAtHook()) return;
+                if (!_bbLookAtDisabledList.Contains(target))
+                {
+                    if (_bbLookAtDisabledList.Count >= BbMaxDisabledLookAt)
+                        _bbLookAtDisabledList.RemoveAt(0);
+                    _bbLookAtDisabledList.Add(target);
+                }
+            }
+            else
+            {
+                _bbLookAtDisabledList.Remove(target);
+            }
+            SyncBbDisabledLookAtList();
+        }
+        else if (_profile.IsDs2Engine && _addresses.Ds2EnemyLookAtUpdateHook != 0)
+        {
+            if (disable)
+            {
+                if (!InstallDs2LookAtHook()) return;
+                if (!_ds2LookAtDisabledList.Contains(target))
+                {
+                    if (_ds2LookAtDisabledList.Count >= BbMaxDisabledLookAt)
+                        _ds2LookAtDisabledList.RemoveAt(0);
+                    _ds2LookAtDisabledList.Add(target);
+                }
+            }
+            else
+            {
+                _ds2LookAtDisabledList.Remove(target);
+            }
+            SyncDs2DisabledLookAtList();
+        }
+    }
+
+    private bool InstallDs2LookAtHook()
+    {
+        if (_ds2LookAtCave != 0) return true;
+        if (!_memory.IsAttached || !_profile.IsDs2Engine || _addresses.Ds2EnemyLookAtUpdateHook == 0) return false;
+
+        nint hookAddr = _addresses.Ds2EnemyLookAtUpdateHook;
+        byte[] expected = [0x40, 0x53, 0x48, 0x83, 0xEC, 0x30]; // push rbx; sub rsp, 0x30
+        if (!_memory.TryReadBytes(hookAddr, expected.Length, out var cur) || !cur.SequenceEqual(expected))
+            return false;
+
+        nint cave = _memory.AllocateNear(hookAddr, 256);
+        if (cave == 0) return false;
+
+        nint tableAddr = cave + 0x60;
+        _memory.WriteBytes(tableAddr, new byte[BbMaxDisabledLookAt * 8]);
+
+        // EnemyLookAtCtrl::Update (0x3AA300): rcx = EnemyLookAtCtrl*, [rcx+0x08] = ChrCtrl*
+        // tableAddr = cave+0x60 (nint[16]), modesAddr = cave+0xE0 (byte[16]: 0 = reset straight ahead, 1 = freeze current angle).
+        var asm = new List<byte>(80);
+        asm.AddRange([0x48, 0x8B, 0x41, 0x08]);                     // mov rax, [rcx+0x08]
+        asm.AddRange([0x48, 0x85, 0xC0]);                           // test rax, rax
+        asm.AddRange([0x74, 0x37]);                                 // jz orig (+55 bytes)
+        asm.Add(0x52);                                              // push rdx
+        asm.AddRange([0x41, 0x50]);                                 // push r8
+        int leaPos = asm.Count;
+        asm.AddRange([0x48, 0x8D, 0x15, 0, 0, 0, 0]);               // lea rdx, [rip + tableAddr]
+        asm.AddRange([0x45, 0x31, 0xC0]);                           // xor r8d, r8d
+        asm.AddRange([0x4A, 0x39, 0x04, 0xC2]);                     // loop: cmp [rdx+r8*8], rax
+        asm.AddRange([0x75, 0x18]);                                 // jne next (+24)
+        asm.AddRange([0x42, 0x80, 0xBC, 0x02, 0x80, 0x00, 0x00, 0x00, 0x00]); // cmp byte ptr [rdx+r8+0x80], 0
+        asm.AddRange([0x75, 0x09]);                                 // jne skip_reset (+9)
+        asm.AddRange([0x0F, 0x28, 0x41, 0x10]);                     // movaps xmm0, [rcx+0x10]
+        asm.AddRange([0x66, 0x0F, 0x7F, 0x41, 0x20]);               // movdqa [rcx+0x20], xmm0
+        asm.AddRange([0x41, 0x58]);                                 // skip_reset: pop r8
+        asm.Add(0x5A);                                              // pop rdx
+        asm.Add(0xC3);                                              // ret
+        asm.AddRange([0x49, 0xFF, 0xC0]);                           // next: inc r8
+        asm.AddRange([0x49, 0x83, 0xF8, BbMaxDisabledLookAt]);      // cmp r8, 16
+        asm.AddRange([0x72, 0xD9]);                                 // jb loop (-39)
+        asm.AddRange([0x41, 0x58]);                                 // pop r8
+        asm.Add(0x5A);                                              // pop rdx
+        asm.AddRange(expected);                                     // orig: push rbx; sub rsp, 0x30
+        int jmpBackPos = asm.Count;
+        asm.AddRange([0xE9, 0, 0, 0, 0]);                           // jmp hookAddr + 6
+
+        var code = asm.ToArray();
+        PatchRel32(code, cave, leaPos, 7, leaPos + 3, tableAddr);
+        PatchRel32(code, cave, jmpBackPos, 5, jmpBackPos + 1, hookAddr + expected.Length);
+        _memory.WriteBytes(cave, code);
+
+        byte[] patch = [0xE9, 0, 0, 0, 0, 0x90];
+        Buffer.BlockCopy(BitConverter.GetBytes((int)((long)cave - ((long)hookAddr + 5))), 0, patch, 1, 4);
+        _memory.WriteBytes(hookAddr, patch, protect: true);
+
+        _origDs2LookAt = expected;
+        _ds2LookAtCave = cave;
+        return true;
+    }
+
+    private void SyncDs2DisabledLookAtList()
+    {
+        if (!_memory.IsAttached || _ds2LookAtCave == 0) return;
+        nint tableAddr = _ds2LookAtCave + 0x60;
+        nint modesAddr = _ds2LookAtCave + 0xE0;
+        var buf = new byte[BbMaxDisabledLookAt * 8];
+        var modes = new byte[BbMaxDisabledLookAt];
+        int n = Math.Min(_ds2LookAtDisabledList.Count, BbMaxDisabledLookAt);
+        for (int i = 0; i < n; i++)
+        {
+            nint t = _ds2LookAtDisabledList[i];
+            Buffer.BlockCopy(BitConverter.GetBytes((long)t), 0, buf, i * 8, 8);
+            modes[i] = _frozenTargets.ContainsKey(t) ? (byte)1 : (byte)0;
+        }
+        _memory.WriteBytes(modesAddr, modes);
+        _memory.WriteBytes(tableAddr, buf);
+    }
+
+    private void UninstallDs2LookAtHook()
+    {
+        if (_memory.IsAttached && _profile.IsDs2Engine && _addresses.Ds2EnemyLookAtUpdateHook != 0 && _origDs2LookAt != null)
+            _memory.WriteBytes(_addresses.Ds2EnemyLookAtUpdateHook, _origDs2LookAt, protect: true);
+        _ds2LookAtDisabledList.Clear();
+        if (_ds2LookAtCave == 0) return;
+        Thread.Sleep(20);
+        _memory.FreeMemory(_ds2LookAtCave);
+        _ds2LookAtCave = 0;
+        _origDs2LookAt = null;
+    }
+
+    private bool InstallBbLookAtHook()
+    {
+        if (_bbLookAtCave != 0) return true;
+        if (!_memory.IsAttached || !_profile.IsBbPortEngine || _profile.FixedCodeBase == 0) return false;
+
+        nint hookAddr = (nint)((long)_profile.FixedCodeBase + BbLookAtHookRva);
+        byte[] expected = [0x41, 0x8A, 0x80, 0x90, 0x01, 0x00, 0x00]; // mov al, [r8+0x190]
+        if (!_memory.TryReadBytes(hookAddr, expected.Length, out var cur) || !cur.SequenceEqual(expected))
+            return false;
+
+        nint cave = _memory.AllocateNear(hookAddr, 256);
+        if (cave == 0) return false;
+
+        nint tableAddr = cave + 0x60;
+        _memory.WriteBytes(tableAddr, new byte[BbMaxDisabledLookAt * 8]);
+
+        // SprjHkBehLookAtTwistAdapter (0x1A1B613): mov al, [r8+0x190]
+        // If rdi (ChrIns) is in tableAddr[0..15], force al = 0 (disables head/torso Look-At cleanly).
+        var asm = new List<byte>(64);
+        asm.AddRange(expected);                                     // mov al, [r8+0x190]
+        asm.AddRange([0x84, 0xC0]);                                 // test al, al
+        asm.AddRange([0x74, 0x21]);                                 // jz done (+33 bytes)
+        asm.Add(0x51);                                              // push rcx
+        asm.Add(0x52);                                              // push rdx
+        int leaPos = asm.Count;
+        asm.AddRange([0x48, 0x8D, 0x0D, 0, 0, 0, 0]);               // lea rcx, [rip + tableAddr]
+        asm.AddRange([0xBA, BbMaxDisabledLookAt, 0x00, 0x00, 0x00]); // mov edx, 16
+        asm.AddRange([0x48, 0x39, 0x39]);                           // loop: cmp [rcx], rdi
+        asm.AddRange([0x75, 0x04]);                                 // jne next (+4)
+        asm.AddRange([0x30, 0xC0]);                                 // xor al, al
+        asm.AddRange([0xEB, 0x08]);                                 // jmp pop_done (+8)
+        asm.AddRange([0x48, 0x83, 0xC1, 0x08]);                     // next: add rcx, 8
+        asm.AddRange([0xFF, 0xCA]);                                 // dec edx
+        asm.AddRange([0x75, 0xEF]);                                 // jnz loop (-17)
+        asm.Add(0x5A);                                              // pop_done: pop rdx
+        asm.Add(0x59);                                              // pop rcx
+        int jmpBackPos = asm.Count;
+        asm.AddRange([0xE9, 0, 0, 0, 0]);                           // done: jmp hookAddr + 7
+
+        var code = asm.ToArray();
+        PatchRel32(code, cave, leaPos, 7, leaPos + 3, tableAddr);
+        PatchRel32(code, cave, jmpBackPos, 5, jmpBackPos + 1, hookAddr + expected.Length);
+        _memory.WriteBytes(cave, code);
+
+        byte[] patch = [0xE9, 0, 0, 0, 0, 0x90, 0x90];
+        Buffer.BlockCopy(BitConverter.GetBytes((int)((long)cave - ((long)hookAddr + 5))), 0, patch, 1, 4);
+        _memory.WriteBytes(hookAddr, patch, protect: true);
+
+        _origBbLookAt = expected;
+        _bbLookAtCave = cave;
+        return true;
+    }
+
+    private void SyncBbDisabledLookAtList()
+    {
+        if (!_memory.IsAttached || _bbLookAtCave == 0) return;
+        nint tableAddr = _bbLookAtCave + 0x60;
+        var buf = new byte[BbMaxDisabledLookAt * 8];
+        int n = Math.Min(_bbLookAtDisabledList.Count, BbMaxDisabledLookAt);
+        for (int i = 0; i < n; i++)
+            Buffer.BlockCopy(BitConverter.GetBytes((long)_bbLookAtDisabledList[i]), 0, buf, i * 8, 8);
+        _memory.WriteBytes(tableAddr, buf);
+    }
+
+    private void UninstallBbLookAtHook()
+    {
+        if (_memory.IsAttached && _profile.IsBbPortEngine && _profile.FixedCodeBase != 0 && _origBbLookAt != null)
+        {
+            nint hookAddr = (nint)((long)_profile.FixedCodeBase + BbLookAtHookRva);
+            _memory.WriteBytes(hookAddr, _origBbLookAt, protect: true);
+        }
+        _bbLookAtDisabledList.Clear();
+        if (_bbLookAtCave == 0) return;
+        Thread.Sleep(20);
+        _memory.FreeMemory(_bbLookAtCave);
+        _bbLookAtCave = 0;
+        _origBbLookAt = null;
+    }
+
+    public void ToggleDisableLookAt(bool disable)
+    {
+        nint target = GetTargetPtr();
+        if (target == 0 || !SupportsDisableLookAt) return;
+        SetTargetLookAtDisabled(target, disable);
+    }
+
     public void ToggleNoAttack(bool enable)
     {
         nint target = GetTargetPtr();
         var spec = _profile.Target;
         if (target == 0 || spec == null) return;
+        if (UsesDs3StyleBehaviorFlags)
+        {
+            if (enable) _ds3NoAttackTargets.Add(target);
+            else _ds3NoAttackTargets.Remove(target);
+            SyncDs3ChrBehaviorFlags(target);
+            return;
+        }
         if (spec.NoAttackOffsets.Length > 0)
         {
             nint addr = _memory.FollowFromPointer(target, spec.NoAttackOffsets, false);
@@ -851,7 +1295,6 @@ public sealed class TargetEngine
         Buffer.BlockCopy(BitConverter.GetBytes(pos.Z - c * 5f), 0, buf, 0x48, 4);
         Buffer.BlockCopy(BitConverter.GetBytes(1.0f), 0, buf, 0x4C, 4);
         _memory.WriteBytes(m30 + 0x320, buf);
-        _memory.Write(m30 + 0x37C, (byte)0); // Disable head/torso Look-At while frozen
     }
 
     public bool TeleportTargetTo(Vector3 pos)
@@ -883,6 +1326,8 @@ public sealed class TargetEngine
         {
             if (_profile.Id == GameProfile.Sekiro.Id)
             {
+                if (!_frozenTargets.ContainsKey(target) && _ds3AiDisabledTargets.Contains(target))
+                    PulseDs3NoMoveForTransform(target);
                 float yaw = _frozenTargets.TryGetValue(target, out var stS) && stS.YawRad.HasValue
                     ? stS.YawRad.Value
                     : _memory.Read<float>(phys + 0x74);
@@ -915,6 +1360,17 @@ public sealed class TargetEngine
                 return true;
             }
 
+            if (_profile.Id == GameProfile.DarkSouls3.Id)
+            {
+                TriggerDs3ChrWarp(target, phys, pos);
+                if (_frozenTargets.TryGetValue(target, out var st3))
+                {
+                    _frozenTargets[target] = st3 with { Pos = pos };
+                    PulseFrozenVisual(target);
+                }
+                return true;
+            }
+
             _memory.Write(phys + _profile.ChrPhysicsCoordsOffset, pos);
             if (_profile.ChrPhysicsCoordsOffset == 0x70)
                 _memory.Write(phys + 0x80, pos);
@@ -930,7 +1386,7 @@ public sealed class TargetEngine
             if (_frozenTargets.TryGetValue(target, out var st))
             {
                 _frozenTargets[target] = st with { Pos = pos };
-                if (_profile.Id == GameProfile.DarkSouls3.Id || _profile.Id == GameProfile.DarkSoulsRemastered.Id)
+                if (_profile.Id == GameProfile.DarkSoulsRemastered.Id)
                     PulseFrozenVisual(target);
             }
             return true;
@@ -1013,6 +1469,8 @@ public sealed class TargetEngine
                 float rad = normDeg * ((float)Math.PI / 180f);
                 if (_profile.Id == GameProfile.Sekiro.Id)
                 {
+                    if (!_frozenTargets.ContainsKey(target) && _ds3AiDisabledTargets.Contains(target))
+                        PulseDs3NoMoveForTransform(target);
                     Vector3 curPos = _frozenTargets.TryGetValue(target, out var stS)
                         ? stS.Pos
                         : _memory.Read<Vector3>(phys + 0x80);
@@ -1032,6 +1490,8 @@ public sealed class TargetEngine
                 }
                 else
                 {
+                    if (_profile.Id == GameProfile.DarkSouls3.Id && !_frozenTargets.ContainsKey(target) && _ds3AiDisabledTargets.Contains(target))
+                        PulseDs3NoMoveForTransform(target);
                     _memory.Write(phys + EulerYawOffset, rad);
                 }
                 if (_frozenTargets.TryGetValue(target, out var st))
@@ -1105,12 +1565,12 @@ public sealed class TargetEngine
             bit = 0x60; // ChrDataModule+0x200: 0x20 = NoAttack | 0x40 = NoMove
             return _memory.FollowFromPointer(target, [0x3B0, 0x20, 0x200], false);
         }
-        if (_profile.Id == GameProfile.DarkSouls3.Id && _profile.ChrFlagsOffset != 0)
+        if (UsesDs3StyleBehaviorFlags && _profile.ChrFlagsOffset != 0)
         {
-            bit = 0x80; // ChrIns+0x1EE8 bit 0x80 = NoMove (stops turning/movement without breaking Havok ragdolls)
+            bit = BehaviorNoMoveBit;
             return target + _profile.ChrFlagsOffset;
         }
-        if ((_profile.Id == GameProfile.EldenRing.Id || _profile.Id == GameProfile.Nightreign.Id || _profile.Id == GameProfile.DarkSoulsRemastered.Id) &&
+        if (_profile.Id == GameProfile.DarkSoulsRemastered.Id &&
             _profile.ChrFlagsOffset != 0 && _profile.ChrNoMoveBit != 0)
         {
             bit = (byte)_profile.ChrNoMoveBit;
@@ -1135,14 +1595,18 @@ public sealed class TargetEngine
                     ToggleDisableAiForTarget(target, false);
                 if (_frozenAddedNoMove.Remove(target))
                 {
-                    nint nmAddr = GetTargetNoMoveFlagsAddr(target, out byte nmBit);
-                    if (nmAddr != 0 && nmBit != 0) _memory.SetBit(nmAddr, nmBit, false);
-                    if (_profile.IsBbPortEngine)
+                    if (UsesDs3StyleBehaviorFlags)
+                        SyncDs3ChrBehaviorFlags(target);
+                    else
                     {
-                        nint m30 = _memory.FollowFromPointer(target, [0x3B0, 0x30], true);
-                        if (m30 >= 0x10000) _memory.Write(m30 + 0x37C, (byte)1);
+                        nint nmAddr = GetTargetNoMoveFlagsAddr(target, out byte nmBit);
+                        if (nmAddr != 0 && nmBit != 0) _memory.SetBit(nmAddr, nmBit, false);
                     }
                 }
+                if (_frozenAddedDisableLookAt.Remove(target))
+                    SetTargetLookAtDisabled(target, false);
+                else if (_profile.IsDs2Engine && _ds2LookAtDisabledList.Contains(target))
+                    SyncDs2DisabledLookAtList();
                 if (_frozenAddedNoGravity.Remove(target))
                     SetTargetNoGravity(target, false);
             }
@@ -1174,14 +1638,18 @@ public sealed class TargetEngine
                     ToggleDisableAiForTarget(target, false);
                 if (_frozenAddedNoMove.Remove(target))
                 {
-                    nint nmAddr = GetTargetNoMoveFlagsAddr(target, out byte nmBit);
-                    if (nmAddr != 0 && nmBit != 0) _memory.SetBit(nmAddr, nmBit, false);
-                    if (_profile.IsBbPortEngine)
+                    if (UsesDs3StyleBehaviorFlags)
+                        SyncDs3ChrBehaviorFlags(target);
+                    else
                     {
-                        nint m30 = _memory.FollowFromPointer(target, [0x3B0, 0x30], true);
-                        if (m30 >= 0x10000) _memory.Write(m30 + 0x37C, (byte)1);
+                        nint nmAddr = GetTargetNoMoveFlagsAddr(target, out byte nmBit);
+                        if (nmAddr != 0 && nmBit != 0) _memory.SetBit(nmAddr, nmBit, false);
                     }
                 }
+                if (_frozenAddedDisableLookAt.Remove(target))
+                    SetTargetLookAtDisabled(target, false);
+                else if (_profile.IsDs2Engine && _ds2LookAtDisabledList.Contains(target))
+                    SyncDs2DisabledLookAtList();
                 if (_frozenAddedNoGravity.Remove(target))
                     SetTargetNoGravity(target, false);
                 nint addr = _memory.FollowFromPointer(target, spec.SpeedOffsets, false);
@@ -1282,7 +1750,7 @@ public sealed class TargetEngine
         // Disable AI while frozen EXCEPT DSR (resets anim to idle) and DS3 (ChrIns+0x1EE9 bit 0x08 skips ChrIns::Update
         // which hides & scatters Havok ragdoll capsules on freeze/unfreeze; DS3 uses NoMove + Speed=0 instead).
         // In Sekiro, DisableAi is temporarily pulsed off during Frame+1 / Teleport / Rotation so they work cleanly.
-        if (_profile.Id != "dsr" && _profile.Id != GameProfile.DarkSouls3.Id && !IsTargetAiDisabled(target))
+        if (_profile.Id != "dsr" && !UsesDs3StyleBehaviorFlags && !IsTargetAiDisabled(target))
         {
             ToggleDisableAiForTarget(target, true);
             _frozenAddedAi.Add(target);
@@ -1295,6 +1763,12 @@ public sealed class TargetEngine
         {
             _memory.SetBit(flagsAddr, nmBit, true);
             _frozenAddedNoMove.Add(target);
+        }
+        // Disable Look-At Twist (head tracking toward player) while frozen in Bloodborne and DS3.
+        if (SupportsDisableLookAt && !IsTargetLookAtDisabled(target))
+        {
+            SetTargetLookAtDisabled(target, true);
+            _frozenAddedDisableLookAt.Add(target);
         }
         // Disable gravity while frozen so teleporting a frozen target into mid-air (Noclip) doesn't let Havok pull it downward.
         // Skip for DS3: setting ChrIns+0x1A08 bit 0x40 on DS3 enemies breaks/scatters Havok ragdoll capsules on freeze/unfreeze.
@@ -1336,12 +1810,9 @@ public sealed class TargetEngine
                 {
                     nint addr = _memory.FollowFromPointer(t, spec.SpeedOffsets, false);
                     if (addr != 0) _memory.Write(addr, 1.0f);
-                    if (_profile.IsBbPortEngine)
-                    {
-                        nint m30 = _memory.FollowFromPointer(t, [0x3B0, 0x30], true);
-                        if (m30 >= 0x10000) _memory.Write(m30 + 0x37C, (byte)1);
-                    }
                 }
+                foreach (nint t in _frozenAddedDisableLookAt)
+                    SetTargetLookAtDisabled(t, false);
                 foreach (nint t in _frozenAddedAi)
                     ToggleDisableAiForTarget(t, false);
                 foreach (nint t in _frozenAddedNoMove)
@@ -1352,11 +1823,18 @@ public sealed class TargetEngine
                 foreach (nint t in _frozenAddedNoGravity)
                     SetTargetNoGravity(t, false);
             }
+            var frozenNoMoveCopy = _frozenAddedNoMove.ToArray();
             _frozenTargets.Clear();
             _frozenAddedAi.Clear();
             _frozenAddedNoMove.Clear();
+            _frozenAddedDisableLookAt.Clear();
             _frozenAddedNoGravity.Clear();
             _ds2SavedGravityScale.Clear();
+            if (_memory.IsAttached && UsesDs3StyleBehaviorFlags)
+            {
+                foreach (nint t in frozenNoMoveCopy)
+                    SyncDs3ChrBehaviorFlags(t);
+            }
             Interlocked.Exchange(ref _targetStepping, 0);
             _steppingTargetPtr = 0;
         }
@@ -1367,6 +1845,8 @@ public sealed class TargetEngine
     {
         var spec = _profile.Target;
         if (spec == null || target == 0) return false;
+        if (UsesDs3StyleBehaviorFlags)
+            return _ds3AiDisabledTargets.Contains(target);
         if (spec.DisableAiOffsets.Length > 0)
         {
             nint addr = _memory.FollowFromPointer(target, spec.DisableAiOffsets, false);
@@ -1704,6 +2184,16 @@ public sealed class TargetEngine
         _lockedTargetCave = 0;
         _lockedTargetPtrAddr = 0;
         _dsrLastTarget = 0;
+        if (_bbLookAtDisabledList.Count > 0)
+        {
+            _bbLookAtDisabledList.Clear();
+            SyncBbDisabledLookAtList();
+        }
+        if (_ds2LookAtDisabledList.Count > 0)
+        {
+            _ds2LookAtDisabledList.Clear();
+            SyncDs2DisabledLookAtList();
+        }
     }
 
     private void InstallDs2ActHook()

@@ -130,6 +130,7 @@ public sealed class CameraEngine : IDisposable
 
     public bool IsAttached => _memory.IsAttached && _addresses.IsReady;
     public bool IsAttachAccessDenied => !_memory.IsAttached && _memory.LastAttachAccessDenied;
+    public bool IsUnsupportedVersion { get; private set; }
     public bool IsGameLoaded => IsAttached && GetPlayerIns() != 0;
     public bool IsGameForeground()
     {
@@ -409,6 +410,7 @@ public sealed class CameraEngine : IDisposable
         _memory.Detach();
         ResetAttachedSessionState();
         _lastScanAttemptMs = 0;
+        IsUnsupportedVersion = false;
         _profile = profile;
         _savedPositions[0] = null;
         _savedPositions[1] = null;
@@ -536,6 +538,15 @@ public sealed class CameraEngine : IDisposable
 
         if (_profile.IsBbPortEngine)
         {
+            nint b = _memory.BaseAddress;
+            if (!VerifyFixedPortSignature(b + _profile.FixedEnableFreeCamRva, _profile.EnableFreeCamOriginal, _profile.EnableFreeCamPatch))
+            {
+                IsUnsupportedVersion = true;
+                _memory.Detach();
+                return false;
+            }
+            IsUnsupportedVersion = false;
+
             // Auto-save SuperMedo bbport-windows directory from running bb-probe.exe path if not configured yet
             if (string.IsNullOrWhiteSpace(AppConfig.Current.BloodborneLauncherDir) && !string.IsNullOrEmpty(_memory.AttachedProcessPath))
             {
@@ -550,7 +561,6 @@ public sealed class CameraEngine : IDisposable
                 }
             }
 
-            nint b = _memory.BaseAddress;
             _addresses = new ResolvedAddresses
             {
                 WorldChrMan = b + _profile.FixedWorldChrManRva,
@@ -576,6 +586,15 @@ public sealed class CameraEngine : IDisposable
 
         if (_profile.IsDesPortEngine)
         {
+            nint b = _memory.BaseAddress;
+            if (!VerifyFixedPortSignature(b + _profile.FixedEnableFreeCamRva, _profile.EnableFreeCamOriginal, _profile.EnableFreeCamPatch))
+            {
+                IsUnsupportedVersion = true;
+                _memory.Detach();
+                return false;
+            }
+            IsUnsupportedVersion = false;
+
             if (string.IsNullOrWhiteSpace(AppConfig.Current.DemonsSoulsLauncherDir) && !string.IsNullOrEmpty(_memory.AttachedProcessPath))
             {
                 var dir = System.IO.Path.GetDirectoryName(_memory.AttachedProcessPath);
@@ -586,7 +605,6 @@ public sealed class CameraEngine : IDisposable
                 }
             }
 
-            nint b = _memory.BaseAddress;
             _addresses = new ResolvedAddresses
             {
                 WorldChrMan = b + _profile.FixedWorldChrManRva,
@@ -594,6 +612,7 @@ public sealed class CameraEngine : IDisposable
                 EnableFreeCam = b + _profile.FixedEnableFreeCamRva,
                 FovHook = _profile.FixedFovHookRva != 0 ? b + _profile.FixedFovHookRva : 0,
                 GroupMask = _profile.FixedGroupMaskRva != 0 ? b + _profile.FixedGroupMaskRva : 0,
+                GameDataMan = _profile.FixedGameDataManRva != 0 ? b + _profile.FixedGameDataManRva : 0,
                 DirectGameSpeed = _profile.DesGameSpeedRva != 0 ? b + _profile.DesGameSpeedRva : 0,
                 DamageMultHook = _profile.FixedDamageMultHookRva != 0 ? b + _profile.FixedDamageMultHookRva : 0,
             };
@@ -721,6 +740,7 @@ public sealed class CameraEngine : IDisposable
                 : FindOpt(_profile.Target?.LockedTargetHookPattern),
             Ds2SetCurrentActHook = FindOpt(_profile.Target?.Ds2SetCurrentActPattern),
             Ds2DisableTargetAiHook = FindOpt(_profile.Target?.Ds2DisableTargetAiPattern),
+            Ds2EnemyLookAtUpdateHook = FindOpt(_profile.Target?.Ds2EnemyLookAtUpdatePattern),
             CamAutoRotateAddrs = _profile.CamAutoRotatePatches.Select(p => _memory.FindPattern(dump, p.Pattern)).ToArray(),
             GameDataMan = FindOpt(_profile.GameDataManPattern),
             HideHudPatchAddr = FindOpt(_profile.HideHudPatch?.Pattern),
@@ -1008,6 +1028,22 @@ public sealed class CameraEngine : IDisposable
     }
 
     private int _lastLoggedScanFailPid;
+
+    private bool VerifyFixedPortSignature(nint addr, byte[] expectedOrig, byte[] expectedPatch)
+    {
+        if (addr == 0 || expectedOrig.Length == 0) return true;
+        if (!_memory.TryReadBytes(addr, expectedOrig.Length, out var cur) || cur.Length != expectedOrig.Length)
+            return false;
+        if (cur.SequenceEqual(expectedOrig)) return true;
+        if (expectedPatch.Length == expectedOrig.Length && cur.SequenceEqual(expectedPatch)) return true;
+        if (_lastLoggedScanFailPid != _memory.ProcessId)
+        {
+            _lastLoggedScanFailPid = _memory.ProcessId;
+            App.LogError("VerifyFixedPortSignature",
+                new Exception($"Unsupported {_profile.Id} build (PID={_memory.ProcessId}): bytes at 0x{addr:X} = {BitConverter.ToString(cur)}, expected {BitConverter.ToString(expectedOrig)}"));
+        }
+        return false;
+    }
 
     private byte[]? CaptureIfUnpatched(nint addr, int len, byte[] patchedBytes)
     {
@@ -1628,10 +1664,11 @@ public sealed class CameraEngine : IDisposable
             UpdateDs2MotionBlurBypass();
             return;
         }
+        bool disableSekiroTaa = freeze && IsNoBlurEnabled;
         if (_addresses.SekiroTaaJitter != 0)
-            _memory.WriteBytes(_addresses.SekiroTaaJitter, freeze ? [0xEB] : [0x75], protect: true);
+            _memory.WriteBytes(_addresses.SekiroTaaJitter, disableSekiroTaa ? [0xEB] : [0x75], protect: true);
         if (_addresses.SekiroTaaPass != 0)
-            _memory.WriteBytes(_addresses.SekiroTaaPass, freeze ? [0xEB] : [0x75], protect: true);
+            _memory.WriteBytes(_addresses.SekiroTaaPass, disableSekiroTaa ? [0xEB] : [0x75], protect: true);
         if (_addresses.SekiroMotionBlurCall != 0 && (noBlur || _origSekiroMbCall != null))
             _memory.WriteBytes(_addresses.SekiroMotionBlurCall,
                 noBlur ? [0x90, 0x90, 0x90, 0x90, 0x90] : _origSekiroMbCall!, protect: true);
@@ -5105,6 +5142,19 @@ public sealed class CameraEngine : IDisposable
             ApplyCodePatch(_addresses.HideHudPatchAddr, _profile.HideHudPatch, enable);
             return;
         }
+        if (_profile.IsBbPortEngine && _profile.FixedCodeBase != 0)
+        {
+            // Keep Scaleform's 3840x2160 UI render pass active while HUD is hidden (BGColor alpha=1/255, imperceptible)
+            // so bb-probe's UiComposition / FSR / DLSS / XeSS upscaler still triggers every frame.
+            nint bgColorAddr = (nint)((long)_profile.FixedCodeBase + 0x0DCEEF);
+            byte[] orig = [0x8B, 0x83, 0xCC, 0x00, 0x00, 0x00]; // mov eax, [rbx+0xCC]
+            byte[] patch = [0xB8, 0x00, 0x00, 0x00, 0x01, 0x90]; // mov eax, 0x01000000; nop
+            if (_memory.TryReadBytes(bgColorAddr, 6, out var curBytes) &&
+                (curBytes.SequenceEqual(orig) || curBytes.SequenceEqual(patch)))
+            {
+                _memory.WriteBytes(bgColorAddr, enable ? patch : orig, protect: true);
+            }
+        }
         if (_addresses.GameDataMan == 0) return;
         nint opts = _memory.FollowPointers(_addresses.GameDataMan, [_profile.GameDataOptionsOffset], true);
         if (opts == 0) return;
@@ -6183,18 +6233,18 @@ public sealed class CameraEngine : IDisposable
 
     private readonly object _fovLock = new();
 
-    private void ApplyFovMemory(float fovDegrees)
+    private void ApplyFovMemory(float fovDegrees, bool restoreDefault = false)
     {
         lock (_fovLock)
         {
-            ApplyFovMemoryLocked(fovDegrees);
+            ApplyFovMemoryLocked(fovDegrees, restoreDefault);
         }
     }
 
-    private void ApplyFovMemoryLocked(float fovDegrees)
+    private void ApplyFovMemoryLocked(float fovDegrees, bool restoreDefault)
     {
         if (!_memory.IsAttached) return;
-        bool isDefault = fovDegrees <= 0f || MathF.Abs(fovDegrees - _profile.DefaultFov) < 0.05f;
+        bool isDefault = restoreDefault || fovDegrees <= 0f;
         float clamped = Compat.Clamp(isDefault ? _profile.DefaultFov : fovDegrees, 15f, 130f);
         _currentFov = clamped;
         float fovRad = clamped * 0.0174532925f;
@@ -6357,7 +6407,7 @@ public sealed class CameraEngine : IDisposable
         Thread.Sleep(20);
         if (!_profile.IsDesPortEngine)
             _memory.FreeMemory(_fovCave);
-        _currentFov = 0f;
+        _currentFov = _profile.DefaultFov;
         _fovCave = 0;
     }
 
@@ -7521,12 +7571,11 @@ public sealed class CameraEngine : IDisposable
             if (_ds2NoDamageCave != 0) ApplyDs2PlayerNoDamageHook(false);
             if (_ds2FasterMenuCave != 0) ApplyFasterMenuMemory(false);
             if (IsDisableDoubleClickEnabled && SupportsDisableDoubleClick) ApplyDisableDoubleClickMemory(false);
-            if (IsBorderlessWindowEnabled && SupportsBorderlessWindow) BorderlessWindowHelper.Apply(_memory.ProcessId, false);
-            if (_fovCave != 0 || AppConfig.Current.GetGame(_profile.Id).FovValue > 0f) ApplyFovMemory(0f);
             Target.Cleanup();
             UninstallDsrDebugDrawHooks();
             if (IsFreeCamEnabled) ToggleFreeCam(false);
             if (IsNoclipEnabled) ToggleNoclip(false);
+            if (_fovCave != 0 || AppConfig.Current.GetGame(_profile.Id).FovValue > 0f) ApplyFovMemory(0f, restoreDefault: true);
             UpdateDs2MotionBlurBypass();
             StopDs2Overlay();
             StopBbOverlay();

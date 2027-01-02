@@ -133,9 +133,10 @@ public sealed class MemoryClient : IDisposable
         {
             foreach (var proc in procs)
             {
+                IntPtr handle = IntPtr.Zero;
                 try
                 {
-                    var handle = OpenProcess(ProcessAllAccess, false, proc.Id);
+                    handle = OpenProcess(ProcessAllAccess, false, proc.Id);
                     if (handle == IntPtr.Zero)
                         handle = OpenProcess(0x0010043A, false, proc.Id); // VM_READ|VM_WRITE|VM_OPERATION|QUERY_INFO|CREATE_THREAD|SYNCHRONIZE
                     if (handle == IntPtr.Zero)
@@ -159,6 +160,7 @@ public sealed class MemoryClient : IDisposable
                             App.LogInfo($"Attach skipped {proc.ProcessName} (PID={proc.Id}): process not active");
                         }
                         CloseHandle(handle);
+                        handle = IntPtr.Zero;
                         continue;
                     }
 
@@ -166,6 +168,7 @@ public sealed class MemoryClient : IDisposable
                     if (mainMod == null)
                     {
                         CloseHandle(handle);
+                        handle = IntPtr.Zero;
                         continue;
                     }
 
@@ -180,6 +183,7 @@ public sealed class MemoryClient : IDisposable
                         if (!ok)
                         {
                             CloseHandle(handle);
+                            handle = IntPtr.Zero;
                             continue;
                         }
                     }
@@ -187,6 +191,7 @@ public sealed class MemoryClient : IDisposable
                     kept = proc;
                     _process = proc;
                     _handle = handle;
+                    handle = IntPtr.Zero;
                     _isFixedBase = fixedBase != 0;
                     BaseAddress = fixedBase != 0 ? fixedBase : mainMod.BaseAddress;
                     ModuleSize = fixedBase != 0 ? fixedSize : mainMod.ModuleMemorySize;
@@ -197,6 +202,7 @@ public sealed class MemoryClient : IDisposable
                 }
                 catch (Exception ex)
                 {
+                    if (handle != IntPtr.Zero) CloseHandle(handle);
                     if (ex is System.ComponentModel.Win32Exception w32 && w32.NativeErrorCode == 5)
                         LastAttachAccessDenied = true;
                     if (_lastAttachFailPid != proc.Id)

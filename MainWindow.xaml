@@ -25,7 +25,7 @@
                             <Image x:Name="AppLogoImage" Source="Assets/soulcam.png" Width="20" Height="20" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
                         </Border>
                         <TextBlock Text="MeoTool" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
-                        <TextBlock x:Name="VersionText" Text="v1.0.2" FontSize="10.5" Foreground="{StaticResource MutedBrush}" Margin="6,2,0,0" VerticalAlignment="Center" />
+                        <TextBlock x:Name="VersionText" Text="v1.0.3" FontSize="10.5" Foreground="{StaticResource MutedBrush}" Margin="6,2,0,0" VerticalAlignment="Center" />
                         <Button x:Name="UpdateBannerBtn" Padding="7,2" Margin="8,0,0,0" FontSize="10" Visibility="Collapsed"
                                 Foreground="{DynamicResource AccentBrush}" BorderBrush="{DynamicResource AccentBrush}"
                                 Click="UpdateBannerBtn_Click" />
@@ -512,10 +512,10 @@
                     <WrapPanel Orientation="Horizontal">
                         <CheckBox x:Name="TargetDisableAiCheck" Width="236" Height="26" Content="Disable AI" ToolTip="Stops the locked enemy or boss from thinking and moving." Click="TargetDisableAiCheck_Click" />
                         <CheckBox x:Name="TargetNoAttackCheck" Width="236" Height="26" Content="No Attack" ToolTip="Prevents the target from performing attacks while keeping movement active." Click="TargetNoAttackCheck_Click" />
+                        <CheckBox x:Name="TargetDisableLookAtCheck" Width="236" Height="26" Content="Disable Look-At" ToolTip="Stops the target from turning its head toward the player (works on targets with Disable AI enabled)." Click="TargetDisableLookAtCheck_Click" />
+                        <CheckBox x:Name="TargetFreezeHpCheck" Width="236" Height="26" Content="Freeze HP" ToolTip="Locks the target's HP at its current value." Click="TargetFreezeHpCheck_Click" />
                         <CheckBox x:Name="TargetCamCheck" Width="236" Height="26" Content="Target Cam (3rd Person)" ToolTip="Moves the 3rd-person camera onto the locked enemy or boss." Click="TargetCamCheck_Click" />
                         <CheckBox x:Name="TargetCamDynamicCheck" Width="236" Height="26" Content="Dynamic Target" ToolTip="Automatically switches Target Cam / Look-At when you change your lock-on target." Click="TargetCamDynamicCheck_Click" />
-                        <CheckBox x:Name="TargetFreezeHpCheck" Width="236" Height="26" Content="Freeze HP" ToolTip="Locks the target's HP at its current value." Click="TargetFreezeHpCheck_Click" />
-                        <CheckBox x:Name="TargetRepeatActCheck" Width="236" Height="26" Content="Repeat Last Action" ToolTip="Forces the boss or enemy to repeat its last performed attack." Click="TargetRepeatActCheck_Click" />
                     </WrapPanel>
                 </StackPanel>
 
@@ -817,14 +817,6 @@
                     <WrapPanel Orientation="Horizontal">
                         <StackPanel x:Name="HideHudPanel" Width="236" Height="26" Orientation="Horizontal" VerticalAlignment="Center">
                             <CheckBox x:Name="HideHudCheck" Content="Hide HUD" VerticalAlignment="Center" ToolTip="Toggles in-game HUD visibility." Click="HideHudCheck_Click" />
-                            <Grid x:Name="BbHudWarnBadge" Style="{StaticResource InfoBadgeStyle}" Margin="6,0,0,0"
-                                  Visibility="Collapsed"
-                                  ToolTip="In Bloodborne (Supermedo), hiding the HUD temporarily disables FSR/DLSS/TAA upscaling and anti-aliasing because the upscaler hooks the UI render pass.">
-                                <Ellipse Width="16" Height="16" Fill="#141820" Stroke="#2C3342" StrokeThickness="1" IsHitTestVisible="False" />
-                                <Path Data="M 8,4.2 L 8,9.1 M 8,11.6 L 8,11.8"
-                                      Stroke="{StaticResource MutedBrush}" StrokeThickness="1.6"
-                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" IsHitTestVisible="False" />
-                            </Grid>
                         </StackPanel>
                         <CheckBox x:Name="NoBlackBarsCheck" Width="236" Height="26" Content="Remove Black Bars (UW)" ToolTip="Removes pillarbox/letterbox black bars on ultrawide and custom aspect ratios." Click="NoBlackBarsCheck_Click" />
                         <CheckBox x:Name="NoVignetteCheck" Width="236" Height="26" Content="Remove Vignette" ToolTip="Removes dark edge vignette overlay." Click="NoVignetteCheck_Click" />
